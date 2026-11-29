@@ -8,7 +8,8 @@ namespace FieldTakHub.Builder;
 /// <summary>
 /// Okno główne: ekran generatora paczek z MainWindow.xaml (1. Wydarzenie, 2. Strony konfliktu, 3. Pliki wspólne,
 /// po prawej „Gotowość” i „Paczki stron”). Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
-/// <see cref="TacticalConfigPanel.AttachToMainWindow"/>; paczki buduje CleanFactionPackageEngine przez PackageStatusView.
+/// <see cref="TacticalConfigPanel.AttachToMainWindow"/>; paczki buduje CleanFactionPackageEngine przez PackageStatusView,
+/// a pliki przeciągnięte na ekran rozkłada do folderu source <see cref="SourceDropView"/>.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -22,6 +23,9 @@ public partial class MainWindow : Window
         // Linie wyniku budowania i serwera Wi-Fi nie zajmują miejsca, dopóki PackageStatusView nie ma czego w nich pokazać.
         BuildResultText.Visibility = Visibility.Collapsed;
         WifiServerText.Visibility = Visibility.Collapsed;
+        // Dymek przeciągania plików pokazuje się dopiero przy przeciąganiu, kopiowaniu i po nim.
+        DropToast.Visibility = Visibility.Collapsed;
+        SourceDropView.Attach(this);
         Loaded += (_, __) =>
         {
             TacticalConfigPanel.AttachToMainWindow(this);

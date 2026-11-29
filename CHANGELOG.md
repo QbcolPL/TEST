@@ -1,5 +1,18 @@
 # Zmiany
 
+## Builder — generator paczek, etap 6: przeciąganie plików
+
+- Pliki przeciągnięte na ekran generatora paczek (albo na strefę w sekcji „3. Pliki wspólne”) Builder sam kopiuje
+  do właściwych podfolderów `source\`: aplikacje do `ATAK\`, `Meshtastic\`, `plugins\` albo `apk\`, mapy do `maps\`,
+  nakładki i paczki danych do `datapackage\`, certyfikaty do `certs\`. Kliknięcie strefy otwiera wybór plików.
+- Pliki upuszczone na kartę strony trafiają do `source\factions\<strona>\`, czyli tylko do jej paczki (aplikacje
+  zostają wspólne). Wiersz „Nakładki strony” w karcie to teraz „Pliki strony” i liczy wszystkie pliki tej strony.
+- Dymek na dole ekranu: dokąd trafią pliki, postęp kopiowania z „Anuluj” i wynik — co gdzie trafiło, co pominięto
+  i dlaczego (np. gotowe paczki `.ftak`, pliki `.pdf`). Inny plik o tej samej nazwie — jedno pytanie: zastąp, zostaw
+  albo nic nie dodawaj. Ostrzeżenie o dwóch aplikacjach ATAK albo Meshtastic w `source\`.
+- Przeciągnięte foldery z podfolderami; pliki z `out\` są pomijane, a pliki już leżące w `source\` zostają na miejscu.
+- Opis: `docs/BUILDER_GENERATOR_PACZEK_ETAP6.md`.
+
 ## Builder — generator paczek, etap 5: ekran spójny z resztą Buildera
 
 - Ekran modułu 1 w kolorach i kształtach generatora map i programatora USB: tło `#091418`, karty `#0F2025`, akcent

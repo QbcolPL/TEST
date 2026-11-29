@@ -17,6 +17,8 @@ Generator paczek `.ftak` (moduł 1):
 4. [Etap 4](BUILDER_GENERATOR_PACZEK_ETAP4.md) — podpis paczek stron i porządki w repozytorium.
 5. [Etap 5](BUILDER_GENERATOR_PACZEK_ETAP5.md) — ekran w kolorach reszty Buildera: trzy kroki, „Gotowość”
    i „Paczki stron” z nieaktualnymi paczkami.
+6. [Etap 6](BUILDER_GENERATOR_PACZEK_ETAP6.md) — przeciąganie plików: Builder sam rozkłada je do folderów `source\`,
+   a pliki upuszczone na kartę strony trafiają tylko do jej paczki.
 
 Generator map:
 

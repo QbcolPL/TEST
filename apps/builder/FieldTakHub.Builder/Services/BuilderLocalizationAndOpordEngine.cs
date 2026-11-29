@@ -77,7 +77,10 @@ namespace FieldTakHub.Builder.Services
             ["2. STRONY KONFLIKTU"] = "2. FACTIONS",
             ["Każda strona dostaje własną paczkę, kanał Meshtastic i plakat. Kliknij stronę, żeby zmienić jej ustawienia."] = "Each faction gets its own package, Meshtastic channel and poster. Click a faction to change its settings.",
             ["3. PLIKI WSPÓLNE"] = "3. SHARED FILES",
-            ["Pliki z folderu source trafiają do paczek wszystkich stron. Nakładki z folderu source\\factions\\<strona>\\ trafiają tylko do paczki swojej strony."] = "Files from the source folder go into every faction's package. Overlays from source\\factions\\<faction>\\ go only into that faction's package.",
+            ["Pliki z folderu source trafiają do paczek wszystkich stron, a pliki z source\\factions\\<strona>\\ — tylko do paczki swojej strony."] = "Files from the source folder go into every faction's package; files from source\\factions\\<faction>\\ go only into that faction's package.",
+            // Strefa upuszczania plików w sekcji 3 (etap 6)
+            ["Upuść tu APK, mapy offline, nakładki i certyfikaty — Builder sam rozłoży je do folderów"] = "Drop APKs, offline maps, overlays and certificates here — Builder sorts them into the right folders",
+            ["albo kliknij, żeby wybrać pliki. Pliki tylko dla jednej strony upuść na jej kartę w sekcji 2."] = "or click to choose files. Drop files for one faction only on its card in section 2.",
             ["📂 Otwórz folder source"] = "📂 Open source folder",
             ["Wrzuć tu pliki APK, mapy offline i nakładki — Builder sam je rozpozna."] = "Put APK files, offline maps and overlays here — Builder recognises them by itself.",
             ["GOTOWOŚĆ"] = "READINESS",

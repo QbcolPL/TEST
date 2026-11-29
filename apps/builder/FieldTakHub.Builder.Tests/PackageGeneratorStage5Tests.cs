@@ -295,20 +295,22 @@ public class PackageGeneratorStage5Tests
     }
 
     [Fact]
-    public void FactionOverlaysAreCountedFromItsOwnFolder()
+    public void FactionFilesAreCountedFromItsOwnFolder()
     {
+        // Etap 6: wiersz „Pliki strony” liczy wszystko z factions\<strona>\, co paczka zabiera (nie tylko nakładki).
         var files = new[]
         {
             new SourceFileEntry("factions/blufor/a.kml", 1),
             new SourceFileEntry("factions\\BLUFOR\\b.GPX", 1),
-            new SourceFileEntry("factions/blufor/c.apk", 1),
+            new SourceFileEntry("factions/blufor/c.mbtiles", 1),
+            new SourceFileEntry("factions/blufor/notatki.txt", 1),
             new SourceFileEntry("factions/opfor/d.kmz", 1),
             new SourceFileEntry("e.kmz", 1)
         };
-        Assert.Equal(2, FactionCardSpec.CountOwnOverlays(files, "BLUFOR"));
-        Assert.Equal("2 pliki", FactionCardSpec.OverlaysText(2, false));
-        Assert.Equal("brak", FactionCardSpec.OverlaysText(0, false));
-        Assert.Equal("1 file", FactionCardSpec.OverlaysText(1, true));
+        Assert.Equal(3, FactionCardSpec.CountOwnFiles(files, "BLUFOR"));
+        Assert.Equal("2 pliki", FactionCardSpec.OwnFilesText(2, false));
+        Assert.Equal("brak", FactionCardSpec.OwnFilesText(0, false));
+        Assert.Equal("1 file", FactionCardSpec.OwnFilesText(1, true));
     }
 
     // ── 1. Wydarzenie: ważność paczek ──

@@ -3,6 +3,8 @@
      (TacticalConfigPanel.Brush*: tło #091418, karty #0F2025, pola #081316, akcent #1FE0C5).
      Pasek boczny, generator map, OPORD i programator USB dokłada po starcie TacticalConfigPanel.AttachToMainWindow,
      karty stron trafiają do FactionsHost, wiersze stanu wypełnia PackageStatusView, a podpis — PackageSigningView.
+     Pliki przeciągnięte na ekran (etap 6) rozkłada do folderu source SourceDropView: strefa SourceDropZone w sekcji 3
+     i dymek DropToast na dole lewej kolumny.
      Teksty są po polsku; wersję angielską podstawia BuilderI18n (słownik w BuilderLocalizationAndOpordEngine.cs).
      Elementy z Tag="DYNAMIC_NO_I18N" wypełnia kod od razu w bieżącym języku. -->
 <Window x:Class="FieldTakHub.Builder.MainWindow"
@@ -333,7 +335,22 @@
           <Border Style="{StaticResource SectionCard}">
             <StackPanel>
               <TextBlock Text="3. PLIKI WSPÓLNE" Style="{StaticResource SectionTitle}"/>
-              <TextBlock Text="Pliki z folderu source trafiają do paczek wszystkich stron. Nakładki z folderu source\factions\&lt;strona&gt;\ trafiają tylko do paczki swojej strony." Style="{StaticResource SectionHint}"/>
+              <TextBlock Text="Pliki z folderu source trafiają do paczek wszystkich stron, a pliki z source\factions\&lt;strona&gt;\ — tylko do paczki swojej strony." Style="{StaticResource SectionHint}"/>
+              <!-- Strefa upuszczania (etap 6): przeciągnięte pliki trafiają do właściwych podfolderów source; kliknięcie
+                   otwiera wybór plików. Pliki można upuścić też gdziekolwiek na ekranie, a pliki jednej strony — na jej kartę. -->
+              <Grid x:Name="SourceDropZone" Background="Transparent" Cursor="Hand" Focusable="True" MinHeight="84" Margin="0,0,0,12">
+                <Rectangle x:Name="SourceDropFrame" RadiusX="8" RadiusY="8" Stroke="#2E6A73" StrokeThickness="1.5" StrokeDashArray="5 3" Fill="#0B1A1E" SnapsToDevicePixels="True"/>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,12">
+                  <Viewbox Width="26" Height="26" Margin="0,0,0,6" HorizontalAlignment="Center">
+                    <Canvas Width="24" Height="24">
+                      <Path Stroke="{StaticResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                            Data="M12,3 V14 M7,9.5 L12,14.5 L17,9.5 M3.5,14.5 V19.5 H20.5 V14.5"/>
+                    </Canvas>
+                  </Viewbox>
+                  <TextBlock Text="Upuść tu APK, mapy offline, nakładki i certyfikaty — Builder sam rozłoży je do folderów" FontSize="12.5" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+                  <TextBlock Text="albo kliknij, żeby wybrać pliki. Pliki tylko dla jednej strony upuść na jej kartę w sekcji 2." Foreground="{StaticResource Muted}" FontSize="11.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                </StackPanel>
+              </Grid>
               <StackPanel x:Name="SharedFilesRows"/>
               <DockPanel Margin="0,8,0,0">
                 <Button DockPanel.Dock="Right" Content="📂 Otwórz folder source" Style="{StaticResource SecondaryButton}" Click="OpenSourceFolder_Click" ToolTip="Wrzuć tu pliki APK, mapy offline i nakładki — Builder sam je rozpozna."/>
@@ -343,6 +360,31 @@
           </Border>
         </StackPanel>
       </ScrollViewer>
+
+      <!-- Dymek przeciągania plików (SourceDropView): podpowiedź, dokąd trafią pliki, postęp kopiowania i wynik.
+           Ukrywa go MainWindow.xaml.cs przy starcie. -->
+      <Border x:Name="DropToast" Grid.Row="1" Grid.Column="0" VerticalAlignment="Bottom" HorizontalAlignment="Center" MinWidth="380" MaxWidth="680"
+              Margin="20,0,10,18" Padding="14,10,10,10" Background="#0F2025" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="8">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.55" Color="#000000"/>
+        </Border.Effect>
+        <DockPanel>
+          <Button x:Name="DropToastButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" VerticalAlignment="Top" Margin="12,0,0,0">
+            <TextBlock x:Name="DropToastButtonText" Tag="DYNAMIC_NO_I18N" Text="✕" FontSize="12"/>
+          </Button>
+          <StackPanel>
+            <TextBlock x:Name="DropToastTitle" Tag="DYNAMIC_NO_I18N" Text="" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="DropToastText" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <Border x:Name="DropToastTrack" Height="4" CornerRadius="2" Background="#1C4048" Margin="0,8,2,0">
+              <Border x:Name="DropToastBar" CornerRadius="2" Background="{StaticResource Accent}" RenderTransformOrigin="0,0.5">
+                <Border.RenderTransform>
+                  <ScaleTransform ScaleX="0"/>
+                </Border.RenderTransform>
+              </Border>
+            </Border>
+          </StackPanel>
+        </DockPanel>
+      </Border>
 
       <!-- Prawa kolumna: gotowość do budowania i zbudowane paczki stron. -->
       <ScrollViewer x:Name="SideScroll" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">

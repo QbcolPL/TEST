@@ -21,6 +21,8 @@ w pasku bocznym przełącza język.
 
 - `source\` — pliki do paczek: aplikacje `.apk`, mapy `.mbtiles` / `.sqlite`, nakładki `.kml` / `.kmz` / `.gpx` i inne.
   Co dokładnie trafia do paczki, opisuje plik `source\README-WRZUC-PLIKI-TUTAJ.txt`, który zapisuje tam Builder.
+  Pliki można też przeciągnąć na ekran generatora paczek — Builder sam rozłoży je do podfolderów, a pliki upuszczone
+  na kartę strony trafią tylko do jej paczki (`docs/BUILDER_GENERATOR_PACZEK_ETAP6.md`).
 - `out\<STRONA>\` — gotowe paczki, plakaty i rozkazy każdej strony.
 
 Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
@@ -30,7 +32,8 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
 - `MainWindow.xaml` — ekran generatora paczek: 1. Wydarzenie, 2. Strony konfliktu (`FactionsHost`), 3. Pliki wspólne,
   po prawej „Gotowość” i „Paczki stron”; paleta i style przycisków jak w pozostałych modułach (`TacticalConfigPanel.Brush*`).
   Pasek boczny i pozostałe moduły dokłada po starcie `Services/TacticalConfigPanel.AttachToMainWindow`, karty stron —
-  `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`.
+  `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`, przeciąganie plików —
+  `Services/SourceDropView.cs` (reguły: `Services/Shell/SourceDropSpec.cs`, kopiowanie: `Services/SourceDropCopier.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
   stan projektu.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).

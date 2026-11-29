@@ -1463,13 +1463,13 @@ namespace FieldTakHub.Builder.Services
 
         /// <summary>
         /// Ekran generatora paczek po przeglądzie folderu source: „Gotowość”, „Pliki wspólne”, „Paczki stron”
-        /// i liczba nakładek w kartach stron.
+        /// i liczba plików tylko dla strony w jej karcie („Pliki strony”).
         /// </summary>
         private static void UpdatePreviewCardLabels(Window win, SourceStats stats)
         {
             if (win == null || stats == null) return;
             PackageStatusView.Update(win, stats.Files, stats.Packages, GetFactionStatusEntries(), SidePackageInputs(win, stats.Files), stats.SourcePath);
-            UpdateFactionOverlayCounts(stats.Files);
+            UpdateFactionFileCounts(stats.Files);
         }
 
         internal static UIElement FieldBox(string label, UIElement ctrl)

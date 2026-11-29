@@ -113,12 +113,16 @@ public sealed class WorkspaceService
             "paczek”): „⚡ Zbuduj paczki” w karcie „Gotowość”, a potem „📤 Rozdaj” albo „🖨 Plakat” przy stronie.\n" +
             "Gotowe paczki są w folderze out\\<STRONA>\\ obok tego folderu.\n" +
             "\n" +
+            "Pliki możesz też przeciągnąć na ekran generatora paczek — Builder sam rozłoży je do podfolderów\n" +
+            "opisanych niżej. Pliki upuszczone na kartę strony (oprócz aplikacji) trafią do factions\\<strona>\\,\n" +
+            "czyli tylko do paczki tej strony.\n" +
+            "\n" +
             "CO TRAFIA DO PACZKI\n" +
             "- Pliki z całego folderu source, także z podfolderów, z rozszerzeniami:\n" +
             "  " + extensions + "\n" +
             "- Inne pliki (np. .tif, .pdf, .geojson) są pomijane — sekcja „3. Pliki wspólne” w Builderze je wypisuje.\n" +
             "- Nazwa podfolderu nie ma znaczenia, z jednym wyjątkiem: pliki z factions\\<strona>\\ trafiają\n" +
-            "  tylko do paczki tej strony. Ten folder otwiera „📂 otwórz folder” przy „Nakładki strony” w karcie strony.\n" +
+            "  tylko do paczki tej strony. Ten folder otwiera „📂 otwórz folder” przy „Pliki strony” w karcie strony.\n" +
             "- Gdy strona ma w factions\\<strona>\\ własne pliki .kmz lub .gpx, wspólne pliki .kmz i .gpx\n" +
             "  spoza maps\\ i datapackage\\ nie trafiają do jej paczki.\n" +
             "- Aplikacje Builder rozpoznaje po nazwie pliku: „atak” — ATAK-CIV, „meshtastic” — Meshtastic,\n" +
@@ -132,7 +136,7 @@ public sealed class WorkspaceService
             "datapackage\\  — paczki danych ATAK (.zip) i nakładki wspólne dla stron (.kml, .kmz, .gpx)\n" +
             "maps\\         — mapy offline (.mbtiles, .sqlite), np. z generatora map\n" +
             "certs\\        — certyfikaty serwera TAK (.p12)\n" +
-            "factions\\     — po jednym folderze na stronę: nakładki tylko dla tej strony\n" +
+            "factions\\     — po jednym folderze na stronę: pliki tylko dla tej strony (np. nakładki)\n" +
             "\n" +
             "USTAWIENIA STRON\n" +
             "Serwer TAK, kanał Meshtastic, klucz kanału, kanały głosowe i telefon SOS wpisujesz w kartach\n" +
@@ -149,12 +153,16 @@ public sealed class WorkspaceService
             "module): “⚡ Build all packages” on the “Readiness” card, then “📤 Hand out” or “🖨 Poster” next to a faction.\n" +
             "Finished packages are in out\\<FACTION>\\ next to this folder.\n" +
             "\n" +
+            "You can also drag files onto the package generator screen — Builder sorts them into the subfolders\n" +
+            "described below. Files dropped on a faction card (apps excepted) go to factions\\<faction>\\,\n" +
+            "that is only into that faction's package.\n" +
+            "\n" +
             "WHAT GOES INTO A PACKAGE\n" +
             "- Files from the whole source folder, subfolders included, with these extensions:\n" +
             "  " + extensions + "\n" +
             "- Other files (e.g. .tif, .pdf, .geojson) are skipped — the “3. Shared files” section in Builder lists them.\n" +
             "- Subfolder names do not matter, with one exception: files in factions\\<faction>\\ go only\n" +
-            "  into that faction's package. “📂 open folder” next to “Faction overlays” on the faction card opens it.\n" +
+            "  into that faction's package. “📂 open folder” next to “Faction files” on the faction card opens it.\n" +
             "- When a faction has its own .kmz or .gpx files in factions\\<faction>\\, shared .kmz and .gpx\n" +
             "  files outside maps\\ and datapackage\\ are left out of its package.\n" +
             "- Builder recognises apps by file name: “atak” — ATAK-CIV, “meshtastic” — Meshtastic,\n" +
@@ -168,7 +176,7 @@ public sealed class WorkspaceService
             "datapackage\\  — ATAK data packages (.zip) and overlays shared by all factions (.kml, .kmz, .gpx)\n" +
             "maps\\         — offline maps (.mbtiles, .sqlite), e.g. from the map generator\n" +
             "certs\\        — TAK server certificates (.p12)\n" +
-            "factions\\     — one folder per faction: overlays for that faction only\n" +
+            "factions\\     — one folder per faction: files for that faction only (e.g. overlays)\n" +
             "\n" +
             "FACTION SETTINGS\n" +
             "The TAK server, Meshtastic channel, channel key, voice channels and SOS phone are set on the\n" +

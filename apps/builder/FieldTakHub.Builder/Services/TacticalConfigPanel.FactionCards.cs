@@ -19,6 +19,7 @@ namespace FieldTakHub.Builder.Services
     /// (radio LoRa, własny link i klucz kanału, płytki USB, tabela kanałów głosowych) rozwijają się pod „zmień” i „edytuj”.
     /// Kolory jak w pozostałych modułach (Brush* z TacticalConfigPanel), przyciski ze stylów MainWindow.xaml.
     /// Teksty powstają w bieżącym języku, a po zmianie języka karty budują się od nowa.
+    /// Na kartę można upuścić pliki tylko dla tej strony (etap 6, SourceDropView) — dlatego karty są zapisane w _factionCardSides.
     /// </summary>
     public static partial class TacticalConfigPanel
     {
@@ -27,7 +28,9 @@ namespace FieldTakHub.Builder.Services
         /// <summary>Rozwinięta karta (-1 — wszystkie zwinięte). Po dodaniu strony rozwija się nowa.</summary>
         private static int _expandedFactionIndex;
         private static bool _factionLanguageHooked;
-        private static readonly Dictionary<FactionProfileModel, TextBlock> _overlayCountLabels = new Dictionary<FactionProfileModel, TextBlock>();
+        private static readonly Dictionary<FactionProfileModel, TextBlock> _ownFilesLabels = new Dictionary<FactionProfileModel, TextBlock>();
+        // Karty stron (zwinięte i rozwinięta) → ich strona: tu SourceDropView sprawdza, na którą kartę upuszczono pliki.
+        private static readonly Dictionary<Border, FactionProfileModel> _factionCardSides = new Dictionary<Border, FactionProfileModel>();
         private static IReadOnlyList<SourceFileEntry> _lastSourceFiles = Array.Empty<SourceFileEntry>();
 
         private static UIElement BuildWrappedFactionsSection(Window win)
@@ -50,7 +53,8 @@ namespace FieldTakHub.Builder.Services
             if (_factionsListPanel == null) return;
             EnsureDefaultFactions();
             _factionsListPanel.Children.Clear();
-            _overlayCountLabels.Clear();
+            _ownFilesLabels.Clear();
+            _factionCardSides.Clear();
             if (_expandedFactionIndex >= _factions.Count) _expandedFactionIndex = _factions.Count - 1;
             for (int i = 0; i < _factions.Count; i++)
             {
@@ -61,18 +65,22 @@ namespace FieldTakHub.Builder.Services
             }
             _factionsListPanel.Children.Add(BuildAddFactionButton(win));
             SyncActiveFactionToDefaultModel();
-            UpdateFactionOverlayCounts(_lastSourceFiles);
+            UpdateFactionFileCounts(_lastSourceFiles);
         }
 
-        /// <summary>Liczba nakładek strony w rozwiniętej karcie — po każdym przeglądzie folderu source.</summary>
-        private static void UpdateFactionOverlayCounts(IReadOnlyList<SourceFileEntry> files)
+        /// <summary>Strona karty (zwiniętej albo rozwiniętej) albo null, gdy to nie karta strony.</summary>
+        internal static FactionProfileModel? FactionOfCard(Border? card) =>
+            card != null && _factionCardSides.TryGetValue(card, out var side) ? side : null;
+
+        /// <summary>Liczba plików tylko tej strony w rozwiniętej karcie — po każdym przeglądzie folderu source.</summary>
+        private static void UpdateFactionFileCounts(IReadOnlyList<SourceFileEntry> files)
         {
             _lastSourceFiles = files ?? Array.Empty<SourceFileEntry>();
             bool english = IsEnglishUi();
-            foreach (var pair in _overlayCountLabels)
+            foreach (var pair in _ownFilesLabels)
             {
-                int count = FactionCardSpec.CountOwnOverlays(_lastSourceFiles, SanitizeFileName(pair.Key.Name).ToLowerInvariant());
-                string text = FactionCardSpec.OverlaysText(count, english);
+                int count = FactionCardSpec.CountOwnFiles(_lastSourceFiles, SanitizeFileName(pair.Key.Name).ToLowerInvariant());
+                string text = FactionCardSpec.OwnFilesText(count, english);
                 if (!string.Equals(pair.Value.Text, text, StringComparison.Ordinal)) pair.Value.Text = text;
             }
         }
@@ -109,7 +117,9 @@ namespace FieldTakHub.Builder.Services
             header.Children.Add(chevron);
             // Cała karta jest „przyciskiem”: najechanie podświetla obwódkę jak przy przyciskach ekranu, kliknięcie rozwija kartę.
             card.Cursor = Cursors.Hand;
-            BuilderShell.SetLiveToolTip(card, BuilderI18n.T("Kliknij, żeby zmienić ustawienia strony " + fac.Name, "Click to change the settings of " + fac.Name));
+            BuilderShell.SetLiveToolTip(card, BuilderI18n.T(
+                "Kliknij, żeby zmienić ustawienia strony " + fac.Name + ". Pliki upuszczone na kartę trafią tylko do jej paczki (aplikacje — do wszystkich).",
+                "Click to change the settings of " + fac.Name + ". Files dropped on the card go only into its package (apps go into every package)."));
             card.MouseEnter += (_, __) => card.BorderBrush = BrushAccent;
             card.MouseLeave += (_, __) => card.BorderBrush = BrushTileBorder;
             card.MouseLeftButtonUp += (_, e) =>
@@ -119,6 +129,7 @@ namespace FieldTakHub.Builder.Services
                 RebuildWrappedFactionPanels(win);
             };
             card.Child = header;
+            _factionCardSides[card] = fac;
             return card;
         }
 
@@ -390,13 +401,13 @@ namespace FieldTakHub.Builder.Services
             AddCardRow(rows, BuilderI18n.T("Telefon SOS", "SOS phone"),
                 HintBox(sosBox, BuilderI18n.T("numer organizatora lub medyka", "the organiser's or medic's number")));
 
-            // ── Nakładki tylko tej strony: liczba plików i folder ──
-            var overlayCount = CardText(FactionCardSpec.OverlaysText(0, english), 12.5, Brushes.White);
-            _overlayCountLabels[fac] = overlayCount;
-            var overlayBtn = CardButton(win, "LinkButton", BuilderI18n.T("📂 otwórz folder", "📂 open folder"),
-                BuilderI18n.T("Pliki .kml, .kmz i .gpx z tego folderu trafią tylko do paczki tej strony.",
-                              ".kml, .kmz and .gpx files from this folder go only into this faction's package."));
-            overlayBtn.Click += async (_, __) =>
+            // ── Pliki tylko tej strony (source\factions\<strona>\): liczba plików i folder ──
+            var ownFilesCount = CardText(FactionCardSpec.OwnFilesText(0, english), 12.5, Brushes.White);
+            _ownFilesLabels[fac] = ownFilesCount;
+            var ownFilesBtn = CardButton(win, "LinkButton", BuilderI18n.T("📂 otwórz folder", "📂 open folder"),
+                BuilderI18n.T("Pliki z tego folderu trafią tylko do paczki tej strony. Możesz też upuścić je na kartę strony.",
+                              "Files in this folder go only into this faction's package. You can also drop them on the faction's card."));
+            ownFilesBtn.Click += async (_, __) =>
             {
                 try
                 {
@@ -407,10 +418,11 @@ namespace FieldTakHub.Builder.Services
                 }
                 catch { }
             };
-            AddCardRow(rows, BuilderI18n.T("Nakładki strony", "Faction overlays"), SummaryWithAction(overlayCount, overlayBtn));
+            AddCardRow(rows, BuilderI18n.T("Pliki strony", "Faction files"), SummaryWithAction(ownFilesCount, ownFilesBtn));
 
             stack.Children.Add(rows);
             card.Child = stack;
+            _factionCardSides[card] = fac;
 
             ShowCheck(chNameCheck, ChannelNameSpec.Describe(fac.ChannelName, english));
             ShowCheck(chLinkCheck, MeshChannelLinkSpec.Describe(fac.ChannelUrl, english));

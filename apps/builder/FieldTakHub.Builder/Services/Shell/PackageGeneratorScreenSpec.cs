@@ -284,21 +284,23 @@ internal static class FactionCardSpec
         };
     }
 
-    /// <summary>Nakładki tylko tej strony (.kml, .kmz, .gpx w source\factions\&lt;strona&gt;\).</summary>
-    public static int CountOwnOverlays(IEnumerable<SourceFileEntry?>? files, string? sideSlug)
+    /// <summary>
+    /// Pliki tylko tej strony: wszystko z source\factions\&lt;strona&gt;\, co paczka zabiera (wiersz „Pliki strony”;
+    /// od etapu 6 trafiają tam też pliki upuszczone na kartę strony — nakładki, mapy, certyfikaty…).
+    /// </summary>
+    public static int CountOwnFiles(IEnumerable<SourceFileEntry?>? files, string? sideSlug)
     {
         string prefix = "factions/" + (sideSlug ?? string.Empty).Trim().ToLowerInvariant() + "/";
         int count = 0;
         foreach (var file in files ?? Enumerable.Empty<SourceFileEntry?>())
         {
             string lower = (file?.RelativePath ?? string.Empty).Replace('\\', '/').TrimStart('/').ToLowerInvariant();
-            string ext = Path.GetExtension(lower);
-            if (lower.StartsWith(prefix, StringComparison.Ordinal) && (ext == ".kml" || ext == ".kmz" || ext == ".gpx")) count++;
+            if (lower.StartsWith(prefix, StringComparison.Ordinal) && PackageStatusSpec.IsPackaged(lower)) count++;
         }
         return count;
     }
 
-    public static string OverlaysText(int count, bool english) => count <= 0
+    public static string OwnFilesText(int count, bool english) => count <= 0
         ? (english ? "none" : "brak")
         : PackageStatusSpec.CountText(count, "plik", "pliki", "plików", "file", "files", english);
 }
