@@ -68,7 +68,7 @@ namespace FieldTakHub.Builder.Services
 
     internal static class CleanFactionPackageEngine
     {
-        private static TcpListener _pcHotspotListener;
+        private static volatile TcpListener _pcHotspotListener;
         private static volatile bool _pcServerRunning;
         private static int _pcServerPort = 8766;
         // Czytany z wątków serwera HTTP, zapisywany z wątku UI przy budowie paczek – stąd ConcurrentDictionary.
@@ -83,8 +83,9 @@ namespace FieldTakHub.Builder.Services
         public static async Task<string> BuildIsolatedFactionPackagesAsync(
             Window win,
             string onlyFactionName,
-            bool showQrModalAfter,
-            Action<string> onStatusUpdated = null)
+            bool openDistributionAfter,
+            Action<string> onStatusUpdated = null,
+            bool openFolderAfter = true)
         {
             _lastWinRef = win;
             try
@@ -167,6 +168,10 @@ namespace FieldTakHub.Builder.Services
                     }
                 });
 
+                // Serwer Wi-Fi (jeśli działa) wydaje od razu nowe paczki — także po zmianie nazwy strony.
+                SyncLanTokens();
+                RegisterExistingPackages(win);
+
                 if (lastBuiltFaction != null)
                 {
                     string otsLabel = string.IsNullOrWhiteSpace(lastBuiltFaction.OtsHost) ? "Off-Grid Mesh" : lastBuiltFaction.OtsHost;
@@ -180,13 +185,12 @@ namespace FieldTakHub.Builder.Services
                     onStatusUpdated?.Invoke(msg);
                 }
 
-                if (showQrModalAfter && lastBuiltFaction != null)
+                if (openDistributionAfter && lastBuiltFaction != null)
                 {
-                    // Serwer Wi-Fi rusza dopiero tutaj — wcześniej startował przy każdym budowaniu paczek.
-                    string serverBaseUrl = EnsurePcFtakHttpServerStarted();
-                    ShowActiveFactionQrModal(win, eventName, lastBuiltFaction, lastBuiltFtakPath, serverBaseUrl);
+                    // Okno „Rozdaj paczkę” (etap 2) zamiast kodu QR samej ostatniej strony. Serwer Wi-Fi włącza się w oknie.
+                    PackageDistributionWindow.Show(win, targetFactions[0].Name);
                 }
-                else if (!string.IsNullOrEmpty(lastBuiltFactionFolder) && Directory.Exists(lastBuiltFactionFolder))
+                else if (openFolderAfter && !string.IsNullOrEmpty(lastBuiltFactionFolder) && Directory.Exists(lastBuiltFactionFolder))
                 {
                     TacticalConfigPanel.TryOpenFolderInExplorer(lastBuiltFactionFolder);
                 }
@@ -530,13 +534,8 @@ namespace FieldTakHub.Builder.Services
                 foreach (string filePath in allSourceFiles)
                 {
                     string ext = Path.GetExtension(filePath).ToLowerInvariant();
-                    bool isAllowedAsset =
-                        ext == ".apk" || ext == ".zip" ||
-                        ext == ".mbtiles" || ext == ".sqlite" ||
-                        ext == ".kmz" || ext == ".kml" || ext == ".gpx" ||
-                        ext == ".p12" || ext == ".pref" || ext == ".html";
-
-                    if (!isAllowedAsset) continue;
+                    // Ta sama lista rozszerzeń co karta „Status paczki” i plik pomocy w folderze source.
+                    if (!Shell.PackageStatusSpec.PackagedExtensions.Contains(ext)) continue;
 
                     string relPath = Path.GetRelativePath(sourceDir, filePath).Replace('\\', '/').TrimStart('/');
                     string relLower = relPath.ToLowerInvariant();
@@ -663,11 +662,62 @@ namespace FieldTakHub.Builder.Services
         // =========================================================================
         // 4. LOKALNY SERWER HTTP WI-FI (:8766) DLA PACZEK .FTAK ORAZ OPORD
         // =========================================================================
+        /// <summary>Pobrania paczek przez Wi-Fi od uruchomienia Buildera, osobno dla każdej strony (okno „Rozdaj paczkę”).</summary>
+        private static readonly ConcurrentDictionary<string, int> DownloadsByFaction = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        public static bool IsPcServerRunning => _pcServerRunning && _pcHotspotListener != null;
+
+        /// <summary>Port serwera: 8766, a gdy zajmuje go inny program — 8767 albo 8768 (kody na plakatach mają 8766).</summary>
+        public static int PcServerPort => _pcServerPort;
+
+        public static int DownloadCount(string faction) =>
+            !string.IsNullOrWhiteSpace(faction) && DownloadsByFaction.TryGetValue(faction.Trim(), out int n) ? n : 0;
+
+        public static int TotalDownloads => DownloadsByFaction.Values.Sum();
+
+        /// <summary>Bieżący adres LAN komputera albo null, gdy nie ma sieci dostępnej dla telefonów.</summary>
+        public static string CurrentLanAddress() => LanAddressHelper.GetBestLanIPv4();
+
+        /// <summary>
+        /// Tokeny Wi-Fi stron z projektu → serwer (wątek interfejsu). Strona bez tokenu nie ma jeszcze adresu Wi-Fi;
+        /// strona usunięta z projektu traci swój adres.
+        /// </summary>
+        public static void SyncLanTokens()
+        {
+            var sides = TacticalConfigPanel.GetInternalFactionsList()
+                .Where(f => f != null && !string.IsNullOrWhiteSpace(f.Name) && Shell.LanShareTokens.IsWellFormed(f.LanToken))
+                .Select(f => (f.Name.Trim(), f.LanToken))
+                .ToList();
+            LanTokens.ReplaceAll(sides);
+        }
+
+        /// <summary>
+        /// Paczki zbudowane wcześniej, także przed ponownym uruchomieniem Buildera: serwer wydaje je bez przebudowy.
+        /// Wcześniej serwer znał tylko paczki zbudowane w tej sesji. Strony usunięte z projektu przestają być wydawane.
+        /// </summary>
+        public static void RegisterExistingPackages(Window win)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fac in TacticalConfigPanel.GetInternalFactionsList())
+            {
+                if (fac == null || string.IsNullOrWhiteSpace(fac.Name)) continue;
+                string name = fac.Name.Trim();
+                names.Add(name);
+                string latest = Shell.PackageFiles.FindLatest(TacticalConfigPanel.GetFactionOutputDirectory(win, name));
+                if (latest != null) ServedFtakPathsByFaction[name] = latest;
+                else ServedFtakPathsByFaction.TryRemove(name, out _);
+            }
+            foreach (string key in ServedFtakPathsByFaction.Keys.ToList())
+            {
+                if (!names.Contains(key)) ServedFtakPathsByFaction.TryRemove(key, out _);
+            }
+        }
+
         public static string EnsurePcFtakHttpServerStarted()
         {
             if (!_pcServerRunning || _pcHotspotListener == null)
             {
-                foreach (int port in new[] { 8766, 8767, 8768 })
+                foreach (int port in new[] { Shell.WifiServerSpec.PreferredPort, 8767, 8768 })
                 {
                     try
                     {
@@ -683,8 +733,7 @@ namespace FieldTakHub.Builder.Services
                 }
             }
 
-            string localIp = GetBestLocalLanIpAddress();
-            return "http://" + localIp + ":" + _pcServerPort;
+            return "http://" + GetBestLocalLanIpAddress() + ":" + _pcServerPort;
         }
 
         public static void StopPcFtakHttpServer()
@@ -696,7 +745,9 @@ namespace FieldTakHub.Builder.Services
 
         private static async Task AcceptPcHttpClientsLoop(TcpListener listener)
         {
-            while (_pcServerRunning)
+            // Pętla kończy się po zatrzymaniu serwera i po jego ponownym włączeniu (nowy listener). Wcześniej po
+            // „Wyłącz → Włącz” (okno „Rozdaj paczkę”) stara pętla kręciłaby się bez końca na zamkniętym gnieździe.
+            while (_pcServerRunning && ReferenceEquals(_pcHotspotListener, listener))
             {
                 try
                 {
@@ -705,7 +756,7 @@ namespace FieldTakHub.Builder.Services
                 }
                 catch
                 {
-                    if (!_pcServerRunning) break;
+                    if (!_pcServerRunning || !ReferenceEquals(_pcHotspotListener, listener)) break;
                 }
             }
         }
@@ -758,6 +809,7 @@ namespace FieldTakHub.Builder.Services
                     // serwer oddawał pierwszą dostępną paczkę – czyli cudzą, razem z jej kluczem PSK – a potem
                     // wydawał ją pod adresem z nazwą strony, który dało się zgadnąć.
                     string? targetFile = null;
+                    string servedFaction = "";
                     string? requestedPackage = LanHttp.ResourceName(path, "/deploy/", ".ftak");
                     if (requestedPackage != null &&
                         LanTokens.TryResolve(requestedPackage, out string packageFaction) &&
@@ -765,6 +817,7 @@ namespace FieldTakHub.Builder.Services
                         File.Exists(servedPath))
                     {
                         targetFile = servedPath;
+                        servedFaction = packageFaction;
                     }
 
                     if (targetFile == null)
@@ -773,18 +826,23 @@ namespace FieldTakHub.Builder.Services
                         return;
                     }
 
-                    byte[] fileBytes = File.ReadAllBytes(targetFile);
-                    string fileName = Path.GetFileName(targetFile);
+                    // Plik wysyłany strumieniem — wcześniej każde pobranie wczytywało całą paczkę (z APK nawet setki MB)
+                    // do pamięci, więc kilkanaście telefonów naraz mogło zapchać laptop. FileShare.Delete: przebudowa
+                    // paczki w trakcie pobierania nie czeka na telefon (pobierający dostaje całą starą wersję).
+                    using var file = new FileStream(targetFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    // Nazwa bez polskich liter: telefon czyta nagłówek jako ISO-8859-1 i pokazywał krzaczki.
+                    string fileName = Shell.AsciiText.FileName(Path.GetFileName(targetFile));
                     string headers =
                         "HTTP/1.1 200 OK\r\n" +
                         "Content-Type: application/octet-stream\r\n" +
                         "Content-Disposition: attachment; filename=\"" + fileName + "\"\r\n" +
-                        "Content-Length: " + fileBytes.Length + "\r\n" +
+                        "Content-Length: " + file.Length + "\r\n" +
                         "Connection: close\r\n\r\n";
-                    byte[] hdrBytes = Encoding.UTF8.GetBytes(headers);
+                    byte[] hdrBytes = Encoding.ASCII.GetBytes(headers);
                     stream.Write(hdrBytes, 0, hdrBytes.Length);
-                    stream.Write(fileBytes, 0, fileBytes.Length);
+                    file.CopyTo(stream, 81920);
                     stream.Flush();
+                    DownloadsByFaction.AddOrUpdate(servedFaction, 1, (_, n) => n + 1);
                 }
                 catch { }
             }
@@ -793,18 +851,12 @@ namespace FieldTakHub.Builder.Services
         // 127.0.0.1 zostaje tylko jako znacznik „brak sieci” – okno QR pokazuje wtedy ostrzeżenie.
         private static string GetBestLocalLanIpAddress() => LanAddressHelper.GetBestLanIPv4() ?? "127.0.0.1";
 
-        public static void ShowActiveFactionQrModal(
-            Window owner,
-            string eventName,
-            CleanFactionProfileModel fac,
-            string ftakFilePath,
-            string serverBaseUrl)
+        /// <summary>
+        /// Kod „bez sieci” (okno „Rozdaj paczkę”): same ustawienia strony — kanał i klucz Meshtastic, serwer TAK,
+        /// kanały głosowe, SOS — bez map, wtyczek i APK. Ten sam format co dawny tryb „QR Offline (JSON)”.
+        /// </summary>
+        public static string BuildOfflineSettingsJson(string eventName, CleanFactionProfileModel fac)
         {
-            // Losowy token strony w adresie — nie da się go zgadnąć z nazwy strony.
-            string lanToken = LanTokens.TokenFor(fac.Name);
-            string wifiDownloadUrl = serverBaseUrl + "/deploy/" + lanToken + ".ftak";
-            string opordLanUrl = serverBaseUrl + "/opord/" + lanToken + ".html";
-
             var offlineJsonObj = new JsonObject
             {
                 ["schemaVersion"] = "3.0",
@@ -822,7 +874,7 @@ namespace FieldTakHub.Builder.Services
                         ["ColorHex"] = fac.ColorHex,
                         ["ChannelName"] = fac.ChannelName,
                         ["Psk"] = fac.Psk,
-                        ["ChannelUrl"] = fac.ChannelUrl,
+                        ["ChannelUrl"] = BuildMeshtasticChannelSetUrl(fac),
                         ["LoraRegion"] = fac.LoraRegion,
                         ["LoraModemPreset"] = fac.LoraModemPreset,
                         ["HopLimit"] = fac.HopLimit,
@@ -839,210 +891,7 @@ namespace FieldTakHub.Builder.Services
                     }
                 }
             };
-            string offlineJsonPayload = offlineJsonObj.ToJsonString();
-
-            var dlg = new Window
-            {
-                Title = BuilderI18n.T(
-                    "📱 Dystrybucja QR Aktywnej Strony: " + fac.Name + " (" + eventName + ")",
-                    "📱 Active Faction QR Distribution: " + fac.Name + " (" + eventName + ")"),
-                Width = 540,
-                Height = 640,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = owner,
-                Background = TacticalConfigPanel.BrushCardBg,
-                Foreground = Brushes.White,
-                ResizeMode = ResizeMode.NoResize,
-                WindowStyle = WindowStyle.ToolWindow
-            };
-
-            var root = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
-
-            var hdrBorder = new Border
-            {
-                Background = TacticalConfigPanel.BrushItemBg,
-                BorderBrush = TacticalConfigPanel.BrushFromHex(fac.ColorHex, Color.FromRgb(31, 224, 197)),
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            var hdrStack = new StackPanel();
-            hdrStack.Children.Add(new TextBlock
-            {
-                Text = "🛡️ " + fac.Name + "   •   " + eventName,
-                Foreground = TacticalConfigPanel.BrushAccent,
-                FontWeight = FontWeights.Bold,
-                FontSize = 14,
-                HorizontalAlignment = HorizontalAlignment.Center
-            });
-            long kbSize = File.Exists(ftakFilePath) ? Math.Max(1, new FileInfo(ftakFilePath).Length / 1024) : 0;
-            string otsInfo = string.IsNullOrEmpty(fac.OtsHost) ? "Off-Grid Mesh" : fac.OtsHost;
-            hdrStack.Children.Add(new TextBlock
-            {
-                Text = "Folder: out\\" + TacticalConfigPanel.SanitizeFileName(fac.Name).ToUpperInvariant() + "\\  |  LoRa: " + fac.ChannelName + "  |  OTS: " + otsInfo + "  |  .FTAK: " + kbSize + " KB",
-                Foreground = Brushes.White,
-                FontSize = 10.5,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 3, 0, 0)
-            });
-            hdrBorder.Child = hdrStack;
-            root.Children.Add(hdrBorder);
-
-            var modeGrid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 10) };
-            var btnModeWifi = new Button
-            {
-                Content = BuilderI18n.T("📡 1. Pełny .FTAK (Wi-Fi)", "📡 1. Full .FTAK (Wi-Fi)"),
-                Height = 30,
-                Margin = new Thickness(0, 0, 3, 0),
-                Background = TacticalConfigPanel.BrushButtonAccent,
-                Foreground = TacticalConfigPanel.BrushDarkFg,
-                FontWeight = FontWeights.Bold,
-                FontSize = 10,
-                Cursor = Cursors.Hand
-            };
-            var btnModeOpordLan = new Button
-            {
-                Content = BuilderI18n.T("📋 2. Sam OPORD (LAN)", "📋 2. OPORD Only (LAN)"),
-                Height = 30,
-                Margin = new Thickness(3, 0, 3, 0),
-                Background = TacticalConfigPanel.BrushInputBg,
-                Foreground = Brushes.White,
-                FontWeight = FontWeights.Bold,
-                FontSize = 10,
-                Cursor = Cursors.Hand
-            };
-            var btnModeOffline = new Button
-            {
-                Content = BuilderI18n.T("📴 3. QR Offline (JSON)", "📴 3. Offline QR (JSON)"),
-                Height = 30,
-                Margin = new Thickness(3, 0, 0, 0),
-                Background = TacticalConfigPanel.BrushInputBg,
-                Foreground = Brushes.White,
-                FontWeight = FontWeights.Bold,
-                FontSize = 10,
-                Cursor = Cursors.Hand
-            };
-            modeGrid.Children.Add(btnModeWifi);
-            modeGrid.Children.Add(btnModeOpordLan);
-            modeGrid.Children.Add(btnModeOffline);
-            root.Children.Add(modeGrid);
-
-            var qrFrame = new Border
-            {
-                Width = 280,
-                Height = 280,
-                Background = Brushes.White,
-                BorderBrush = TacticalConfigPanel.BrushAccent,
-                BorderThickness = new Thickness(3),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(12),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            var qrImg = new Image { Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(qrImg, BitmapScalingMode.NearestNeighbor);
-            qrFrame.Child = qrImg;
-            root.Children.Add(qrFrame);
-
-            var payloadBox = new TextBox
-            {
-                Text = wifiDownloadUrl,
-                IsReadOnly = true,
-                Height = 26,
-                FontSize = 10.5,
-                FontFamily = new FontFamily("Consolas"),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Background = TacticalConfigPanel.BrushInputBg,
-                Foreground = TacticalConfigPanel.BrushAccent,
-                BorderBrush = TacticalConfigPanel.BrushInputBorder,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            root.Children.Add(payloadBox);
-
-            string? lanWarning = LanAddressHelper.DescribePhoneReachabilityProblem(serverBaseUrl);
-            if (lanWarning != null)
-            {
-                dlg.SizeToContent = SizeToContent.Height; // okno ma stałą wysokość – ostrzeżenie nie może wypchnąć przycisków
-                root.Children.Add(new TextBlock
-                {
-                    Text = lanWarning,
-                    Foreground = Brushes.OrangeRed,
-                    FontSize = 11,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 8)
-                });
-            }
-
-            void LoadQrPayload(string dataStr, int modeIdx)
-            {
-                payloadBox.Text = modeIdx == 0
-                    ? wifiDownloadUrl
-                    : (modeIdx == 1 ? opordLanUrl : ("[Offline JSON: " + fac.Name + " | LoRa: " + fac.ChannelName + " | Voice: " + fac.VoiceChannels.Count + "]"));
-
-                btnModeWifi.Background = modeIdx == 0 ? TacticalConfigPanel.BrushButtonAccent : TacticalConfigPanel.BrushInputBg;
-                btnModeWifi.Foreground = modeIdx == 0 ? TacticalConfigPanel.BrushDarkFg : Brushes.White;
-
-                btnModeOpordLan.Background = modeIdx == 1 ? TacticalConfigPanel.BrushButtonAccent : TacticalConfigPanel.BrushInputBg;
-                btnModeOpordLan.Foreground = modeIdx == 1 ? TacticalConfigPanel.BrushDarkFg : Brushes.White;
-
-                btnModeOffline.Background = modeIdx == 2 ? TacticalConfigPanel.BrushButtonAccent : TacticalConfigPanel.BrushInputBg;
-                btnModeOffline.Foreground = modeIdx == 2 ? TacticalConfigPanel.BrushDarkFg : Brushes.White;
-
-                // Kod QR powstaje lokalnie. Wcześniej treść – w trybie offline razem z kluczem PSK strony –
-                // szła w adresie URL do zewnętrznej usługi QR w internecie, a bez internetu kod się nie pojawiał.
-                try
-                {
-                    qrImg.Source = QrService.CreateImageSource(dataStr);
-                }
-                catch (Exception ex)
-                {
-                    qrImg.Source = null;
-                    payloadBox.Text = BuilderI18n.T("⚠ Nie można utworzyć kodu QR: ", "⚠ Cannot create QR code: ") + ex.Message;
-                }
-            }
-
-            btnModeWifi.Click += (_, __) => LoadQrPayload(wifiDownloadUrl, 0);
-            btnModeOpordLan.Click += (_, __) => LoadQrPayload(opordLanUrl, 1);
-            btnModeOffline.Click += (_, __) => LoadQrPayload(offlineJsonPayload, 2);
-            LoadQrPayload(wifiDownloadUrl, 0);
-
-            var bottomBtns = new UniformGrid { Columns = 2 };
-            var btnOpenDir = new Button
-            {
-                Content = BuilderI18n.T("📂 Otwórz folder out\\" + TacticalConfigPanel.SanitizeFileName(fac.Name).ToUpperInvariant(), "📂 Open out\\" + TacticalConfigPanel.SanitizeFileName(fac.Name).ToUpperInvariant() + " Folder"),
-                Height = 32,
-                Margin = new Thickness(0, 0, 5, 0),
-                Background = TacticalConfigPanel.BrushItemBg,
-                Foreground = Brushes.White,
-                BorderBrush = TacticalConfigPanel.BrushAccent,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand
-            };
-            btnOpenDir.Click += (_, __) =>
-            {
-                string dir = Path.GetDirectoryName(ftakFilePath);
-                if (!string.IsNullOrEmpty(dir)) TacticalConfigPanel.TryOpenFolderInExplorer(dir);
-            };
-
-            var btnClose = new Button
-            {
-                Content = BuilderI18n.T("Zamknij", "Close"),
-                Height = 32,
-                Margin = new Thickness(5, 0, 0, 0),
-                Background = TacticalConfigPanel.BrushInputBg,
-                Foreground = Brushes.White,
-                Cursor = Cursors.Hand
-            };
-            btnClose.Click += (_, __) => dlg.Close();
-
-            bottomBtns.Children.Add(btnOpenDir);
-            bottomBtns.Children.Add(btnClose);
-            root.Children.Add(bottomBtns);
-
-            dlg.Content = root;
-            dlg.ShowDialog();
+            return offlineJsonObj.ToJsonString();
         }
 
         /// <summary>
@@ -1085,12 +934,7 @@ namespace FieldTakHub.Builder.Services
         private static bool _isApplyingSimplification;
 
         private static Border _activeFactionHubBanner;
-        // removed unused _activeFactionCombo
         private static TextBlock _auditStatusLabel;
-        private static string _selectedActiveFactionName = "";
-
-        private static Button _topTabOpordBtn;
-        private static Button _topLangToggleBtn;
 
         public static void Attach(Window win)
         {
@@ -1107,18 +951,7 @@ namespace FieldTakHub.Builder.Services
             // [CLEAN_V34] LayoutUpdated removed
             win.Closed += (_, __) => CleanFactionPackageEngine.StopPcFtakHttpServer();
 
-            BuilderI18n.LanguageChanged += _ =>
-            {
-                if (_topLangToggleBtn != null)
-                {
-                    _topLangToggleBtn.Content = "🌐 " + BuilderI18n.CurrentLang;
-                }
-                if (_topTabOpordBtn != null)
-                {
-                    _topTabOpordBtn.Content = BuilderI18n.T("📋 Generator Rozkazu (OPORD)", "📋 NATO OPORD Builder");
-                }
-                RebuildActiveFactionBannerTexts();
-            };
+            BuilderI18n.LanguageChanged += _ => RebuildActiveFactionBannerTexts();
 
             _ = win.Dispatcher.BeginInvoke(new Action(() => EnforceSimplification(win)), DispatcherPriority.Loaded);
             _ = win.Dispatcher.BeginInvoke(new Action(() => EnforceSimplification(win)), DispatcherPriority.Background);
@@ -1132,20 +965,13 @@ namespace FieldTakHub.Builder.Services
             {
                 BuilderCoreSidebarAndProjectEngine.Attach(win);
 
-                var allElements = GetAllVisualDescendants(win).ToList();
+                // Sekcja stron konfliktu stoi w FactionsHost (MainWindow.xaml). Do etapu 3 Builder szukał jej po napisach
+                // i przy każdym wywołaniu chował po napisach przyciski i karty ukrytego układu 2.3.
+                FrameworkElement factionsSection = TacticalConfigPanel.FactionsSectionElement;
+                if (factionsSection == null) return;
 
-                FrameworkElement factionGeneratorRoot = FindFactionGeneratorRoot(allElements);
-                if (factionGeneratorRoot == null)
-                {
-                    return;
-                }
-
-                EnsureFactionGeneratorVisible(factionGeneratorRoot);
-                InjectOpordTabAndLanguageToggle(win, allElements);
-                InjectOrUpdateActiveFactionAuditBar(win, factionGeneratorRoot);
-                CollapseSimpleAdvancedModeButtonsOnly(allElements, factionGeneratorRoot);
-                CollapseSection3LeafCardsOnly(allElements, factionGeneratorRoot);
-                CollapseLegacyV23ButtonsAndQrOnly(allElements, factionGeneratorRoot);
+                InjectOpordTabAndLanguageToggle(win, GetAllVisualDescendants(win).ToList());
+                InjectOrUpdateActiveFactionAuditBar(win, factionsSection);
 
                 if (string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1212,244 +1038,33 @@ namespace FieldTakHub.Builder.Services
             }
         }
 
-        private static FrameworkElement FindFactionGeneratorRoot(List<DependencyObject> allElements)
-        {
-            foreach (var fe in allElements.OfType<FrameworkElement>())
-            {
-                string tag = fe.Tag?.ToString() ?? "";
-                if (tag.Contains("TACTICAL_CONFIG", StringComparison.OrdinalIgnoreCase) ||
-                    tag.Contains("FACTION", StringComparison.OrdinalIgnoreCase) ||
-                    tag.Contains("INJECTED_PANEL", StringComparison.OrdinalIgnoreCase))
-                {
-                    return fe;
-                }
-            }
-
-            FrameworkElement smallestMatch = null;
-            int smallestDescendantCount = int.MaxValue;
-
-            foreach (var fe in allElements.OfType<FrameworkElement>())
-            {
-                if (!(fe is Border || fe is StackPanel || fe is Grid)) continue;
-                var texts = GetElementTexts(fe);
-
-                bool hasFactionUi =
-                    texts.Any(t => t.Contains("Dodaj stronę", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("Add Faction", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("Plakat A4 Safezone", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("A4 Safezone Poster", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("STRONY KONFLIKTU", StringComparison.OrdinalIgnoreCase));
-
-                if (!hasFactionUi) continue;
-
-                if (texts.Any(t => t.Contains("Generator Map Taktycznych 1:1", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("1:1 Tactical Map", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("Zapisz projekt roboczy", StringComparison.OrdinalIgnoreCase) ||
-                                   t.Contains("Save Workspace", StringComparison.OrdinalIgnoreCase)))
-                {
-                    continue;
-                }
-
-                int descCount = GetAllVisualDescendants(fe).Count();
-                if (descCount < smallestDescendantCount && descCount >= 8)
-                {
-                    smallestDescendantCount = descCount;
-                    smallestMatch = fe;
-                }
-            }
-            return smallestMatch;
-        }
-
-        private static void EnsureFactionGeneratorVisible(FrameworkElement factionRoot)
-        {
-            DependencyObject curr = factionRoot;
-            while (curr != null && !(curr is Window))
-            {
-                if (curr is FrameworkElement fe)
-                {
-                    string tag = fe.Tag?.ToString() ?? "";
-                    if (tag == "INJECTED_MAP_OVERLAY" || tag == "INJECTED_OPORD_OVERLAY" || tag == "INJECTED_USB_OVERLAY") break;
-
-                    if (fe.Visibility != Visibility.Visible)
-                    {
-                        DependencyObject parent = VisualTreeHelper.GetParent(fe);
-                        bool isMasterTabSwitch = parent is Grid g && g.Children.Cast<UIElement>().Any(c =>
-                            (c as FrameworkElement)?.Tag?.ToString() == "INJECTED_MAP_OVERLAY" ||
-                            (c as FrameworkElement)?.Tag?.ToString() == "INJECTED_OPORD_OVERLAY" ||
-                            (c as FrameworkElement)?.Tag?.ToString() == "INJECTED_USB_OVERLAY");
-                        if (!isMasterTabSwitch)
-                        {
-                            fe.Visibility = Visibility.Visible;
-                        }
-                    }
-                    if (!double.IsNaN(fe.Height) && fe.Height == 0)
-                    {
-                        fe.Height = double.NaN;
-                    }
-                    fe.IsEnabled = true;
-                }
-                curr = VisualTreeHelper.GetParent(curr);
-            }
-        }
-
-        private static void CollapseSimpleAdvancedModeButtonsOnly(List<DependencyObject> allElements, FrameworkElement factionRoot)
-        {
-            foreach (var btn in allElements.OfType<ButtonBase>())
-            {
-                if (IsInsideOrAncestorOf(btn, factionRoot)) continue;
-
-                string txt = string.Join(" ", GetElementTexts(btn)).Trim();
-                if (btn.Content is string s) txt += " " + s;
-
-                if (txt.Contains("Tryb prosty", StringComparison.OrdinalIgnoreCase) ||
-                    txt.Contains("Tryb zaawansowany", StringComparison.OrdinalIgnoreCase))
-                {
-                    CollapseLeafElement(btn);
-                }
-            }
-        }
-
-        private static void CollapseSection3LeafCardsOnly(List<DependencyObject> allElements, FrameworkElement factionRoot)
-        {
-            foreach (var tb in allElements.OfType<TextBlock>())
-            {
-                if (IsInsideOrAncestorOf(tb, factionRoot)) continue;
-                string t = (tb.Text ?? "").Trim();
-                if (string.IsNullOrEmpty(t)) continue;
-
-                bool isSec3Header =
-                    t.Equals("3. Dodatkowe opcje", StringComparison.OrdinalIgnoreCase) ||
-                    t.Equals("Podpis paczki, notatki, dodatkowe pliki", StringComparison.OrdinalIgnoreCase);
-
-                bool isSec3Field =
-                    t.Equals("Package ID", StringComparison.OrdinalIgnoreCase) ||
-                    t.Equals("Publisher", StringComparison.OrdinalIgnoreCase) ||
-                    t.Equals("Max downloads", StringComparison.OrdinalIgnoreCase);
-
-                if (!isSec3Header && !isSec3Field) continue;
-
-                Border innermostBorder = FindInnermostBorder(tb);
-                if (innermostBorder != null && !IsInsideOrAncestorOf(innermostBorder, factionRoot))
-                {
-                    int totalTextBlocksInside = GetElementTexts(innermostBorder).Count;
-                    if (totalTextBlocksInside <= 12)
-                    {
-                        CollapseLeafElement(innermostBorder);
-                    }
-                }
-            }
-        }
-
-        private static void CollapseLegacyV23ButtonsAndQrOnly(List<DependencyObject> allElements, FrameworkElement factionRoot)
-        {
-            foreach (var btn in allElements.OfType<ButtonBase>())
-            {
-                if (IsInsideOrAncestorOf(btn, factionRoot)) continue;
-                if (_activeFactionHubBanner != null && IsInsideOrAncestorOf(btn, _activeFactionHubBanner)) continue;
-
-                string combined = string.Join(" ", GetElementTexts(btn)).Trim();
-                if (string.IsNullOrEmpty(combined) && btn.Content is string s)
-                    combined = s.Trim();
-
-                if (combined.Contains("stron", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Faction", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("wszystkich", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Plakat", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Poster", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("OPORD", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Source", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Zapisz", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Save", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Wczytaj", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Load", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Wesprzyj", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Support", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                bool isLegacyBtn =
-                    combined.Contains("Generuj paczkę .FTAK", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Contains("Generuj paczke .FTAK", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Equals("Buduj paczkę", StringComparison.OrdinalIgnoreCase) ||
-                    combined.Equals("Buduj paczke", StringComparison.OrdinalIgnoreCase);
-
-                if (!isLegacyBtn) continue;
-
-                CollapseLeafElement(btn);
-
-                if (VisualTreeHelper.GetParent(btn) is Panel parentPanel && !IsInsideOrAncestorOf(parentPanel, factionRoot))
-                {
-                    foreach (UIElement child in parentPanel.Children)
-                    {
-                        if (child is ButtonBase sibBtn && sibBtn != btn && sibBtn.ActualWidth < 70)
-                        {
-                            CollapseLeafElement(sibBtn);
-                        }
-                    }
-                }
-            }
-
-            foreach (var tb in allElements.OfType<TextBlock>())
-            {
-                if (IsInsideOrAncestorOf(tb, factionRoot)) continue;
-                if (_activeFactionHubBanner != null && IsInsideOrAncestorOf(tb, _activeFactionHubBanner)) continue;
-
-                string t = (tb.Text ?? "").Trim();
-                if (t.Contains("Zostanie wygenerowany po utworzeniu paczki", StringComparison.OrdinalIgnoreCase) ||
-                    (t.Contains(":8765/") && t.EndsWith(".json", StringComparison.OrdinalIgnoreCase)))
-                {
-                    Border qrBorder = FindInnermostBorder(tb);
-                    if (qrBorder != null && !IsInsideOrAncestorOf(qrBorder, factionRoot))
-                    {
-                        if (GetElementTexts(qrBorder).Count <= 10)
-                        {
-                            CollapseLeafElement(qrBorder);
-                        }
-                    }
-                }
-            }
-        }
-
-        private static Border FindInnermostBorder(DependencyObject startNode)
-        {
-            DependencyObject curr = VisualTreeHelper.GetParent(startNode);
-            while (curr != null && !(curr is Window) && !(curr is ScrollViewer))
-            {
-                if (curr is Border b) return b;
-                curr = VisualTreeHelper.GetParent(curr);
-            }
-            return null;
-        }
-
-        private static bool IsInsideOrAncestorOf(DependencyObject candidate, FrameworkElement protectedRoot)
-        {
-            if (candidate == null || protectedRoot == null) return false;
-            if (candidate == protectedRoot) return true;
-            if (IsAncestorOf(protectedRoot, candidate)) return true;
-            if (IsAncestorOf(candidate, protectedRoot)) return true;
-            return false;
-        }
-
-        private static void CollapseLeafElement(FrameworkElement fe)
-        {
-            if (fe == null) return;
-            fe.Visibility = Visibility.Collapsed;
-            fe.Height = 0;
-            fe.MinHeight = 0;
-            fe.Margin = new Thickness(0);
-            // keep IsEnabled for routed handlers
-        }
-
         // =========================================================================
         // 6. ZINTEGROWANY PASEK AKTYWNEJ STRONY (.FTAK v3.0 + SOURCE/APK + OPORD)
         // =========================================================================
         private static TextBlock _bannerTitleBlock;
         private static TextBlock _bannerDescBlock;
-        // removed unused _btnBuildSingleFaction
         private static Button _btnShowActiveQr;
         private static Button _btnOpenSourceDir;
         private static Button _btnBuildAllFactions;
+        private static TextBlock _serverStatusLabel;
+        private static DispatcherTimer _serverStatusTimer;
+
+        private static void RefreshServerStatusLabel()
+        {
+            if (_serverStatusLabel == null) return;
+            if (!CleanFactionPackageEngine.IsPcServerRunning)
+            {
+                _serverStatusLabel.Visibility = Visibility.Collapsed;
+                return;
+            }
+            string address = CleanFactionPackageEngine.CurrentLanAddress() ?? "127.0.0.1";
+            string url = "http://" + address + ":" + CleanFactionPackageEngine.PcServerPort;
+            int downloads = CleanFactionPackageEngine.TotalDownloads;
+            _serverStatusLabel.Text = BuilderI18n.T(
+                "\uD83D\uDCE1 Serwer Wi-Fi paczek dzia\u0142a: " + url + "  \u00B7  pobrania: " + downloads + "  \u00B7  wy\u0142\u0105czysz go w oknie \u201ERozdaj paczk\u0119\u201D albo zamykaj\u0105c Buildera.",
+                "\uD83D\uDCE1 Package Wi-Fi server is running: " + url + "  \u00B7  downloads: " + downloads + "  \u00B7  stop it in the hand-out window or by closing Builder.");
+            _serverStatusLabel.Visibility = Visibility.Visible;
+        }
 
         private static void InjectOrUpdateActiveFactionAuditBar(Window win, FrameworkElement factionGeneratorRoot)
         {
@@ -1460,12 +1075,7 @@ namespace FieldTakHub.Builder.Services
                 targetParent = VisualTreeHelper.GetParent(factionGeneratorRoot) as Panel;
             if (targetParent == null) return;
 
-            var configuredFactions = TacticalConfigPanel.GetConfiguredFactions();
-            if (_activeFactionHubBanner != null && targetParent.Children.Contains(_activeFactionHubBanner))
-            {
-                SyncActiveFactionComboItems(configuredFactions);
-                return;
-            }
+            if (_activeFactionHubBanner != null && targetParent.Children.Contains(_activeFactionHubBanner)) return;
 
             _activeFactionHubBanner = new Border
             {
@@ -1517,7 +1127,7 @@ namespace FieldTakHub.Builder.Services
             _btnShowActiveQr.Click += async (_, __) =>
             {
                 await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(
-                    win, null, showQrModalAfter: true,
+                    win, null, openDistributionAfter: true,
                     msg => { if (_auditStatusLabel != null) _auditStatusLabel.Text = msg; });
             };
             Grid.SetColumn(_btnShowActiveQr, 0);
@@ -1559,7 +1169,7 @@ namespace FieldTakHub.Builder.Services
             _btnBuildAllFactions.Click += async (_, __) =>
             {
                 await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(
-                    win, null, showQrModalAfter: false,
+                    win, null, openDistributionAfter: false,
                     msg => { if (_auditStatusLabel != null) _auditStatusLabel.Text = msg; });
             };
             Grid.SetColumn(_btnBuildAllFactions, 2);
@@ -1575,6 +1185,24 @@ namespace FieldTakHub.Builder.Services
                 Margin = new Thickness(0, 8, 0, 0)
             };
             stack.Children.Add(_auditStatusLabel);
+
+            // Stan serwera Wi-Fi poza oknem „Rozdaj paczkę”: plakaty z kodem Wi-Fi działają, dopóki ten serwer działa.
+            _serverStatusLabel = new TextBlock
+            {
+                Foreground = TacticalConfigPanel.BrushAccent,
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 4, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+                Visibility = Visibility.Collapsed
+            };
+            stack.Children.Add(_serverStatusLabel);
+            if (_serverStatusTimer == null)
+            {
+                _serverStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _serverStatusTimer.Tick += (_, __) => RefreshServerStatusLabel();
+                _serverStatusTimer.Start();
+            }
 
             RebuildActiveFactionBannerTexts();
 
@@ -1598,11 +1226,12 @@ namespace FieldTakHub.Builder.Services
             }
             if (_btnShowActiveQr != null)
             {
-                _btnShowActiveQr.Content = BuilderI18n.T("\uD83D\uDCE1 Dystrybucja LAN/WIFI Hotspot", "\uD83D\uDCE1 LAN/WIFI Hotspot Distribution");
+                _btnShowActiveQr.Content = BuilderI18n.T("\uD83D\uDCE4 Rozdaj paczki", "\uD83D\uDCE4 Hand out packages");
                 _btnShowActiveQr.ToolTip = BuilderI18n.T(
-                    "Buduje paczki wszystkich stron, uruchamia w tym komputerze serwer Wi-Fi i pokazuje kod QR ostatniej strony. Serwer dzia\u0142a do zamkni\u0119cia Buildera.",
-                    "Builds every faction's package, starts a Wi-Fi server on this computer and shows the QR code of the last faction. The server runs until Builder is closed.");
+                    "Buduje paczki wszystkich stron z tego, co wida\u0107 na ekranie, i otwiera okno rozdawania: Wi-Fi z tego komputera, link z chmury, plik albo plakat A4.",
+                    "Builds every faction's package from what is on screen and opens the hand-out window: Wi-Fi from this computer, a cloud link, the file or an A4 poster.");
             }
+            RefreshServerStatusLabel();
             if (_btnOpenSourceDir != null)
                 _btnOpenSourceDir.Content = BuilderI18n.T("\uD83D\uDCC2 Wsp\u00F3lny folder Stron", "\uD83D\uDCC2 Shared Factions Folder");
             if (_btnBuildAllFactions != null)
@@ -1613,35 +1242,6 @@ namespace FieldTakHub.Builder.Services
                     "Builds every faction's package from what is on screen and opens the folder of the last one. Does not start the Wi-Fi server.");
             }
             // Bez komunikatu \u201E\u2713 Struktura gotowa\u201D na starcie \u2014 pasek m\u00F3wi tylko to, co si\u0119 naprawd\u0119 sta\u0142o (wynik budowania).
-        }
-
-        private static void SyncActiveFactionComboItems(List<(string Name, string Channel, string ColorHex, string Psk)> configured)
-        {
-            if (configured != null && configured.Count > 0 && string.IsNullOrWhiteSpace(_selectedActiveFactionName))
-                _selectedActiveFactionName = configured[0].Name;
-        }
-
-        private static bool IsAncestorOf(DependencyObject ancestor, DependencyObject descendant)
-        {
-            DependencyObject curr = descendant;
-            while (curr != null)
-            {
-                if (curr == ancestor) return true;
-                curr = VisualTreeHelper.GetParent(curr);
-            }
-            return false;
-        }
-
-        private static List<string> GetElementTexts(DependencyObject root)
-        {
-            var list = new List<string>();
-            if (root == null) return list;
-            foreach (var d in GetAllVisualDescendants(root))
-            {
-                if (d is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text))
-                    list.Add(tb.Text.Trim());
-            }
-            return list;
         }
 
         private static IEnumerable<DependencyObject> GetAllVisualDescendants(DependencyObject root)

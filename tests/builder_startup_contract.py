@@ -6,7 +6,7 @@ cs = (root / "apps/builder/FieldTakHub.Builder/MainWindow.xaml.cs").read_text(en
 manifest = (root / "apps/builder/FieldTakHub.Builder/app.manifest").read_text(encoding="utf-8")
 
 checks = {
-    "full_hd_window_defaults": 'Height="760" Width="1280" MinHeight="600" MinWidth="980"' in xaml,
+    "window_defaults": 'Height="1000" Width="1600" MinHeight="560" MinWidth="900"' in xaml,
     "center_startup": 'WindowStartupLocation="CenterScreen"' in xaml,
     "per_monitor_dpi": 'PerMonitorV2' in manifest and 'true/pm' in manifest,
     "responsive_window_method": 'ConfigureResponsiveWindow()' in cs,

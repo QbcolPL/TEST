@@ -427,7 +427,8 @@ internal static class SideSettingsSpec
 
 /// <summary>
 /// Losowe adresy paczek w sieci Wi-Fi: /deploy/&lt;token&gt;.ftak zamiast /deploy/&lt;NAZWA STRONY&gt;.ftak,
-/// którą każdy w tej samej sieci mógł zgadnąć. Jeden token na stronę, dopóki Builder działa.
+/// którą każdy w tej samej sieci mógł zgadnąć. Jeden token na stronę; od etapu 2 zapisany w projekcie
+/// (<see cref="ReplaceAll"/>), żeby kod Wi-Fi na plakacie działał też po ponownym uruchomieniu Buildera.
 /// </summary>
 internal sealed class LanShareTokens
 {
@@ -461,6 +462,31 @@ internal sealed class LanShareTokens
         faction = string.Empty;
         return false;
     }
+
+    /// <summary>
+    /// Tokeny zapisane w projekcie (etap 2): adres z wydrukowanego plakatu działa też po ponownym uruchomieniu
+    /// Buildera. Zastępuje wszystkie wcześniejsze — strona usunięta z projektu albo z nowym tokenem traci stary adres.
+    /// Pozycje z pustą nazwą, złym tokenem albo tokenem już użytym przez inną stronę są pomijane.
+    /// </summary>
+    public void ReplaceAll(IEnumerable<(string Faction, string Token)>? sides)
+    {
+        lock (_gate)
+        {
+            _byFaction.Clear();
+            _byToken.Clear();
+            foreach (var (faction, token) in sides ?? Array.Empty<(string, string)>())
+            {
+                if (string.IsNullOrWhiteSpace(faction) || !IsWellFormed(token)) continue;
+                if (_byFaction.ContainsKey(faction) || _byToken.ContainsKey(token)) continue;
+                _byFaction[faction] = token;
+                _byToken[token] = faction;
+            }
+        }
+    }
+
+    /// <summary>32 małe znaki szesnastkowe — tak wygląda token z <see cref="NewToken"/>.</summary>
+    public static bool IsWellFormed(string? token) =>
+        token != null && token.Length == 32 && token.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
 
     /// <summary>128 bitów losowości jako 32 małe znaki szesnastkowe — bezpieczne w adresie URL.</summary>
     public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();

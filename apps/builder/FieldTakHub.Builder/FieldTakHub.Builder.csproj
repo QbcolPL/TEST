@@ -24,7 +24,6 @@
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <Resource Include="Assets\**\*.png" />
     <Resource Include="Assets\tak-field-hub-builder.ico" />
-      <None Include="update-config.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

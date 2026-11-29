@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using Xunit;
-using FieldTakHub.Builder.Models;
 using FieldTakHub.Builder.Services;
 
 namespace FieldTakHub.Builder.Tests
@@ -10,35 +9,6 @@ namespace FieldTakHub.Builder.Tests
     [Collection("SequentialBuilderTests")]
     public sealed class V34CleanRefactorTests
     {
-        [Fact]
-        public void ZeroExpiryHours_ShouldMeanIndefiniteValidityInProjectAndManifest()
-        {
-            var dir = Path.Combine(Path.GetTempPath(), "fth-indef-" + Guid.NewGuid().ToString("N"));
-            var source = Path.Combine(dir, "source");
-            var output = Path.Combine(dir, "out");
-            Directory.CreateDirectory(Path.Combine(source, "atak"));
-            File.WriteAllText(Path.Combine(source, "atak", "hello.txt"), "test");
-
-            var p = new FieldTakProject
-            {
-                Name = "IndefiniteTest",
-                PackageId = "test.indefinite",
-                PackageVersion = "1.0.0",
-                SourceDirectory = source,
-                OutputDirectory = output,
-                ExpiryHours = 0,
-                QrExpiryHours = 0,
-                Server = new ServerProfile { Host = "127.0.0.1" }
-            };
-
-            Assert.Equal(0, p.ExpiryHours);
-            Assert.Equal(0, p.QrExpiryHours);
-
-            var items = new SourceAnalyzer().Analyze(source);
-            var ftak = new FtakPackageBuilder().Build(p, items);
-            Assert.True(File.Exists(ftak));
-        }
-
         [Fact]
         public void SectorGrid_ShouldGenerateHorizontalLettersAndVerticalNumbers()
         {

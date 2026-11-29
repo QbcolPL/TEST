@@ -84,6 +84,11 @@ namespace FieldTakHub.Builder.Services
         public bool PosterShowRadioTable { get; set; } = true;
         public bool PosterShowTechParams { get; set; } = true;
         public bool PosterShowSteps { get; set; } = true;
+
+        // Rozdawanie paczki (okno „Rozdaj paczkę”, etap 2): link z chmury, kod na plakacie i stały adres Wi-Fi.
+        public string CloudPackageUrl { get; set; } = "";
+        public string PosterQrMode { get; set; } = PosterQrModeSpec.None;
+        public string LanToken { get; set; } = "";
     }
 
     public class TacticalConfigModel
@@ -109,6 +114,11 @@ namespace FieldTakHub.Builder.Services
         public string FirmwareMax { get; set; } = "2.8.0.47";
         public int PackageValidityHours { get; set; } = 0;
         public int QrValidityHours { get; set; } = 0;
+
+        // Sieć Wi-Fi w kodzie Wi-Fi (okno „Rozdaj paczkę”): telefon łączy się z nią sam. Zwykle Hotspot mobilny Windows.
+        public string DistributionWifiSsid { get; set; } = "";
+        public string DistributionWifiPassword { get; set; } = "";
+        public string DistributionWifiSecurity { get; set; } = WifiNetworkSpec.Wpa2;
         public string ActiveFaction { get; set; } = "BLUFOR";
         public string DefaultChannelName { get; set; } = "BLUFOR-MESH";
         public string DefaultPsk { get; set; } = GenerateRandomBase64Psk();
@@ -222,7 +232,6 @@ namespace FieldTakHub.Builder.Services
         private static WrapPanel _factionsWrapPanel;
         private static Window _mainHostWindow;
         private static TextBox _cachedEventNameBox;
-        private static bool _legacyCardsRemoved;
         private static bool _syncingValidity, _isRestoringSession, _isSessionInitialized, _closeConfirmed;
         private static int _bgSaveInProgress;
         private static DispatcherTimer _previewTimer, _debouncedAutoSaveTimer;
@@ -324,7 +333,7 @@ namespace FieldTakHub.Builder.Services
             var arr = new JsonArray();
             foreach (var f in _factions)
             {
-                arr.Add(new JsonObject
+                var node = new JsonObject
                 {
                     ["Name"] = f.Name ?? "BLUFOR",
                     ["ColorHex"] = f.ColorHex ?? "#2684FF",
@@ -367,7 +376,12 @@ namespace FieldTakHub.Builder.Services
                     ["PosterShowTechParams"] = f.PosterShowTechParams,
                     ["PosterShowSteps"] = f.PosterShowSteps,
                     ["VoiceChannels"] = SerializeVoiceChannelsToJsonArray(f.VoiceChannels)
-                });
+                };
+                // Pola rozdawania (etap 2) tylko z wartością — projekt bez nich nie wygląda po aktualizacji na zmieniony.
+                if (!string.IsNullOrWhiteSpace(f.CloudPackageUrl)) node["CloudPackageUrl"] = f.CloudPackageUrl.Trim();
+                if (PosterQrModeSpec.Normalize(f.PosterQrMode) != PosterQrModeSpec.None) node["PosterQrMode"] = PosterQrModeSpec.Normalize(f.PosterQrMode);
+                if (LanShareTokens.IsWellFormed(f.LanToken)) node["LanToken"] = f.LanToken;
+                arr.Add(node);
             }
             return arr;
         }
@@ -429,8 +443,13 @@ namespace FieldTakHub.Builder.Services
                     PosterShowRadioTable = GetBool(item, "PosterShowRadioTable", "posterShowRadioTable", true),
                     PosterShowTechParams = GetBool(item, "PosterShowTechParams", "posterShowTechParams", true),
                     PosterShowSteps = GetBool(item, "PosterShowSteps", "posterShowSteps", true),
+                    CloudPackageUrl = GetStr(item, "CloudPackageUrl", "cloudPackageUrl", "").Trim(),
+                    // Dawny kod na plakacie (ftak://provision bez adresu) niczego nie pobierał — starsze projekty startują bez kodu.
+                    PosterQrMode = PosterQrModeSpec.Normalize(GetStr(item, "PosterQrMode", "posterQrMode", PosterQrModeSpec.None)),
+                    LanToken = GetStr(item, "LanToken", "lanToken", ""),
                     VoiceChannels = new List<VoiceChannelModel>()
                 };
+                if (!LanShareTokens.IsWellFormed(fac.LanToken)) fac.LanToken = "";
 
                 var vcNode = (item["VoiceChannels"] ?? item["voiceChannels"]) as JsonArray;
                 if (vcNode != null && vcNode.Count > 0)
@@ -456,6 +475,13 @@ namespace FieldTakHub.Builder.Services
                 result.Add(fac);
                 idx++;
             }
+
+            // Ten sam token Wi-Fi w dwóch stronach (np. ręcznie skopiowany wpis w pliku) dawałby obu stronom jedną paczkę.
+            var usedTokens = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var loadedFac in result)
+            {
+                if (loadedFac.LanToken.Length > 0 && !usedTokens.Add(loadedFac.LanToken)) loadedFac.LanToken = "";
+            }
             return result;
         }
 
@@ -477,6 +503,15 @@ namespace FieldTakHub.Builder.Services
                 [PackageValiditySpec.JsonKey] = Current.PackageValidityHours,
                 ["factions"] = SerializeFactionsToJsonArray()
             };
+            if (!string.IsNullOrWhiteSpace(Current.DistributionWifiSsid) || !string.IsNullOrEmpty(Current.DistributionWifiPassword))
+            {
+                root[DistributionWifiJsonKey] = new JsonObject
+                {
+                    ["ssid"] = (Current.DistributionWifiSsid ?? "").Trim(),
+                    ["password"] = Current.DistributionWifiPassword ?? "",
+                    ["security"] = WifiNetworkSpec.NormalizeSecurity(Current.DistributionWifiSecurity)
+                };
+            }
             if (MapStateExportProvider != null)
             {
                 try { root["mapState"] = MapStateExportProvider.Invoke(); } catch { }
@@ -510,6 +545,12 @@ namespace FieldTakHub.Builder.Services
                 Current.PackageValidityHours = validityHours;
                 Current.QrValidityHours = validityHours;
                 SyncValidityBoxFromModel(win);
+
+                // Sieć Wi-Fi do kodów należy do projektu — bez pola (inne projekty) pusta, żeby nie przechodziła między projektami.
+                var wifiNode = root[DistributionWifiJsonKey] as JsonObject;
+                Current.DistributionWifiSsid = wifiNode?["ssid"]?.ToString() ?? "";
+                Current.DistributionWifiPassword = wifiNode?["password"]?.ToString() ?? "";
+                Current.DistributionWifiSecurity = WifiNetworkSpec.NormalizeSecurity(wifiNode?["security"]?.ToString());
 
                 if (root["factions"] is JsonArray fArr && fArr.Count > 0)
                 {
@@ -905,41 +946,6 @@ namespace FieldTakHub.Builder.Services
             Walk(depObj);
         }
 
-        private static DependencyObject GetAnyParent(DependencyObject child)
-        {
-            if (child == null) return null;
-            try { var vp = VisualTreeHelper.GetParent(child); if (vp != null) return vp; } catch { }
-            try { return LogicalTreeHelper.GetParent(child); } catch { return null; }
-        }
-
-        private static bool IsInsideInjectedFactions(DependencyObject el)
-        {
-            DependencyObject cur = el;
-            while (cur != null)
-            {
-                if (cur is FrameworkElement fe && (fe.Tag?.ToString() == "INJECTED_FACTIONS" || fe.Tag?.ToString() == "FACTION_PANEL_CARD")) return true;
-                cur = GetAnyParent(cur);
-            }
-            return false;
-        }
-
-        private static Border FindEnclosingCardBorder(DependencyObject startEl)
-        {
-            Border bestBorder = null;
-            DependencyObject cur = GetAnyParent(startEl);
-            while (cur != null)
-            {
-                if (cur is Border b)
-                {
-                    if (b.Tag?.ToString() == "INJECTED_FACTIONS" || b.Tag?.ToString() == "FACTION_PANEL_CARD" || b.Tag?.ToString() == "FTH_MASTER_SHELL") break;
-                    var tbs = new List<TextBlock>(); FindVisualChildren(b, tbs);
-                    if (tbs.Count >= 1 && tbs.Count <= 35) bestBorder = b;
-                }
-                cur = GetAnyParent(cur);
-            }
-            return bestBorder;
-        }
-
         public static void AttachToMainWindow(Window win)
         {
             if (Application.Current == null || win == null) return;
@@ -959,13 +965,11 @@ namespace FieldTakHub.Builder.Services
                     FindVisualChildren(win, combos);
                     foreach (var c in combos) ApplyUnifiedComboBoxTheme(c, win);
 
-                    RemoveStandaloneLegacyCardsAndInsertFactions(win);
+                    InsertFactionsSection(win);
 
                     if (!string.IsNullOrWhiteSpace(SavedEventName))
                         SetEventNameInWindow(win, SavedEventName);
 
-                    // Przyciski nie są już podpinane po słowie „ftak” w napisie — tak „Wybierz .ftak” w karcie chmury
-                    // uruchamiał dodatkowo stare budowanie paczek v2.4. Każdy przycisk robi tylko to, co ma w XAML / w kodzie.
                     HookPackageValidityBox(win);
                     SyncValidityBoxFromModel(win);
 
@@ -988,14 +992,14 @@ namespace FieldTakHub.Builder.Services
                     Application.Current.Exit += (_, __) => SaveSessionStateAuto(win);
                 }
 
-                // Zoptymalizowany timer: nie przeszukuje drzewa WPF, jeśli karty zostały już podmienione, i wstrzymuje pracę, gdy użytkownik pracuje na Mapie!
+                // Co 3,2 s: przegląd folderu source dla karty „Status paczki”. Gdy widać inny moduł (np. generator map), timer nic nie robi.
                 _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3200) };
                 _previewTimer.Tick += async (_, __) =>
                 {
                     try
                     {
-                        if (!_legacyCardsRemoved)
-                            RemoveStandaloneLegacyCardsAndInsertFactions(win);
+                        if (_factionsCardElement == null)
+                            InsertFactionsSection(win);
 
                         // Jeśli główne okno konfiguratora jest ukryte (bo użytkownik jest w Generatorze Map), nie obciążaj dysku ani UI!
                         if (_factionsCardElement != null && !_factionsCardElement.IsVisible)
@@ -1023,86 +1027,21 @@ namespace FieldTakHub.Builder.Services
             }
         }
 
-        private static void RemoveStandaloneLegacyCardsAndInsertFactions(Window win)
+        /// <summary>
+        /// Sekcja stron konfliktu w miejscu FactionsHost z MainWindow.xaml (pod „Informacjami o wydarzeniu”).
+        /// Do etapu 3 Builder szukał miejsca po napisie „Konfiguracja Meshtastic” w ukrytej karcie dawnego układu 2.3
+        /// i chował sąsiednie karty po ich napisach.
+        /// </summary>
+        private static void InsertFactionsSection(Window win)
         {
-            if (_legacyCardsRemoved && _factionsCardElement != null) return;
-
-            var tbs = new List<TextBlock>();
-            FindVisualChildren(win, tbs);
-            int hiddenCount = 0;
-
-            foreach (var tb in tbs)
-            {
-                if (tb.Text == null || IsInsideInjectedFactions(tb)) continue;
-                string t = tb.Text.Trim();
-
-                bool isMeshCard = t.Contains("Konfiguracja Meshtastic", StringComparison.OrdinalIgnoreCase) ||
-                                  t.Contains("HYBRID · PLI", StringComparison.OrdinalIgnoreCase) ||
-                                  t.Contains("Channel URL (opcjonalny)", StringComparison.OrdinalIgnoreCase);
-
-                bool isGatewayOrEnrollCard = t.Contains("Gateway Meshtastic", StringComparison.OrdinalIgnoreCase) ||
-                                             t.Contains("Enrollment OpenTAK", StringComparison.OrdinalIgnoreCase) ||
-                                             t.Contains("krótkotrwały URI enrollmentu", StringComparison.OrdinalIgnoreCase) ||
-                                             t.Contains("wdrożenie jednym", StringComparison.OrdinalIgnoreCase);
-
-                if (isMeshCard || isGatewayOrEnrollCard)
-                {
-                    Border cardBorder = FindEnclosingCardBorder(tb);
-                    if (cardBorder != null)
-                    {
-                        if (isMeshCard && _factionsCardElement == null)
-                        {
-                            Panel targetPanel = GetAnyParent(cardBorder) as Panel;
-                            FrameworkElement refElement = cardBorder;
-
-                            if (targetPanel is Grid && GetAnyParent(targetPanel) is StackPanel outerSp)
-                            {
-                                refElement = targetPanel;
-                                targetPanel = outerSp;
-                            }
-
-                            if (targetPanel != null)
-                            {
-                                _factionsCardElement = (FrameworkElement)BuildWrappedFactionsSection(win);
-                                Grid.SetRow(_factionsCardElement, Grid.GetRow(refElement));
-                                Grid.SetColumn(_factionsCardElement, 0);
-                                Grid.SetColumnSpan(_factionsCardElement, 10);
-
-                                int idx = targetPanel.Children.IndexOf(refElement);
-                                targetPanel.Children.Insert(Math.Max(0, idx), _factionsCardElement);
-                            }
-                        }
-
-                        cardBorder.Visibility = Visibility.Collapsed;
-                        hiddenCount++;
-                        if (GetAnyParent(cardBorder) is Panel p && p is not StackPanel && p.Children.Count <= 3)
-                        {
-                            bool allHidden = true;
-                            foreach (UIElement ch in p.Children)
-                                if (ch.Visibility == Visibility.Visible && ch != _factionsCardElement) allHidden = false;
-                            if (allHidden && !p.Children.Contains(_factionsCardElement))
-                                p.Visibility = Visibility.Collapsed;
-                        }
-                    }
-                }
-            }
-
-            if (_factionsCardElement != null)
-            {
-                if (hiddenCount > 0) _legacyCardsRemoved = true;
-                DependencyObject cur = _factionsCardElement;
-                while (cur != null && cur != win)
-                {
-                    if (cur is FrameworkElement fe)
-                    {
-                        fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-                        if (GetAnyParent(fe) is Grid g && g.ColumnDefinitions.Count > 1 && Grid.GetColumn(fe) == 0)
-                            Grid.SetColumnSpan(fe, g.ColumnDefinitions.Count);
-                    }
-                    cur = GetAnyParent(cur);
-                }
-            }
+            if (_factionsCardElement != null) return;
+            if (win?.FindName("FactionsHost") is not Panel host) return;
+            _factionsCardElement = (FrameworkElement)BuildWrappedFactionsSection(win);
+            host.Children.Add(_factionsCardElement);
         }
+
+        /// <summary>Sekcja stron konfliktu (wraz z paskiem „Generator paczek .ftak”) albo null przed wstawieniem.</summary>
+        internal static FrameworkElement FactionsSectionElement => _factionsCardElement;
 
         public static async Task RefreshSourceSizeFromExternalAsync(Window win)
         {
@@ -1271,13 +1210,6 @@ namespace FieldTakHub.Builder.Services
                 var b = new Button { Content = caption, Height = 24, Margin = new Thickness(0, 0, 4, 0), Background = BrushInputBg, Foreground = Brushes.White, BorderBrush = BrushInputBorder, BorderThickness = new Thickness(1), FontSize = 9.5, Cursor = Cursors.Hand };
                 b.Click += (_, __) => action();
                 return b;
-            }
-            CheckBox MakeChk(string label, bool init, Action<bool> onChg)
-            {
-                var c = new CheckBox { Content = label, IsChecked = init, Foreground = Brushes.White, FontSize = 9.5, Margin = new Thickness(0, 2, 6, 2) };
-                c.Checked += (_, __) => { onChg(true); MarkDirty(); };
-                c.Unchecked += (_, __) => { onChg(false); MarkDirty(); };
-                return c;
             }
 
             // ── Nagłówek: dodaj stronę, nazwa, usuń stronę ──
@@ -1670,20 +1602,9 @@ namespace FieldTakHub.Builder.Services
             ShowCheck(chLinkCheck, MeshChannelLinkSpec.Describe(fac.ChannelUrl, english));
             UpdateKeyCheck();
 
-            // ── Plakat A4 Safezone: co ma się na nim znaleźć ──
-            var posterCfgCard = SubCard(BrushTileBorder);
-            var posterCfgStack = new StackPanel();
-            posterCfgStack.Children.Add(new TextBlock { Text = "🖨️ Konfigurator Plakatu A4 Safezone (Elementy widoczne na karcie):", Foreground = BrushAccent, FontWeight = FontWeights.Bold, FontSize = 10.5, Margin = new Thickness(0, 0, 0, 4) });
-            var posterChkGrid = new UniformGrid { Columns = 2 };
-            posterChkGrid.Children.Add(MakeChk("Kod QR wdrożenia (.ftak)", fac.PosterShowQr, v => fac.PosterShowQr = v));
-            posterChkGrid.Children.Add(MakeChk("Tabela kanałów głosowych", fac.PosterShowRadioTable, v => fac.PosterShowRadioTable = v));
-            posterChkGrid.Children.Add(MakeChk("Parametry OTS / LoRa", fac.PosterShowTechParams, v => fac.PosterShowTechParams = v));
-            posterChkGrid.Children.Add(MakeChk("Instrukcja 3 kroków + SOS", fac.PosterShowSteps, v => fac.PosterShowSteps = v));
-            posterCfgStack.Children.Add(posterChkGrid);
-            posterCfgCard.Child = posterCfgStack;
-            mainStack.Children.Add(posterCfgCard);
+            // Plakat A4 (co na nim jest i jaki kod) ustawia się w oknie „Rozdaj paczkę” — razem z linkiem z chmury i Wi-Fi.
 
-            // ── Folder paczki, plakat, budowanie paczki tej strony ──
+            // ── Folder paczki, rozdawanie, budowanie paczki tej strony ──
             var bottomBtnsGrid = new UniformGrid { Columns = 3 };
             var btnFolders = new Button
             {
@@ -1699,9 +1620,9 @@ namespace FieldTakHub.Builder.Services
                 Cursor = Cursors.Hand,
                 ToolTip = "Otwiera folder out\\<STRONA>\\ — tam Builder zapisuje paczkę .ftak, plakat i rozkaz tej strony."
             };
-            var btnPoster = new Button
+            var btnHandOut = new Button
             {
-                Content = "🖨️ Plakat + QR",
+                Content = "📤 Rozdaj paczkę",
                 Height = 30,
                 Margin = new Thickness(2, 0, 2, 0),
                 Background = new SolidColorBrush(Color.FromRgb(22, 54, 66)),
@@ -1710,7 +1631,8 @@ namespace FieldTakHub.Builder.Services
                 BorderThickness = new Thickness(1.2),
                 FontSize = 10.5,
                 FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                ToolTip = "Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 z kodem QR tej strony."
             };
             var btnBuildSide = new Button
             {
@@ -1731,33 +1653,23 @@ namespace FieldTakHub.Builder.Services
                 try
                 {
                     BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
-                    string srcDir = GetPrimarySourceDirectory(win);
-                    string parentDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(srcDir)) ?? AppDomain.CurrentDomain.BaseDirectory;
-                    string facOutDir = Path.Combine(parentDir, "out", SanitizeFileName(fac.Name).ToUpperInvariant());
+                    string facOutDir = GetFactionOutputDirectory(win, fac.Name);
                     Directory.CreateDirectory(facOutDir);
                     TryOpenFolderInExplorer(facOutDir);
                 }
                 catch { }
             };
-            btnPoster.Click += async (_, __) =>
+            btnHandOut.Click += (_, __) =>
             {
-                try
-                {
-                    btnPoster.IsEnabled = false;
-                    await ExportSafezonePosterForFactionAsync(win, fac);
-                }
-                catch { }
-                finally
-                {
-                    btnPoster.IsEnabled = true;
-                }
+                try { PackageDistributionWindow.Show(win, fac.Name); }
+                catch (Exception ex) { MessageBox.Show(win, "Nie udało się otworzyć okna „Rozdaj paczkę”: " + ex.Message, "Field TAK Hub", MessageBoxButton.OK, MessageBoxImage.Warning); }
             };
             btnBuildSide.Click += async (_, __) =>
             {
                 try
                 {
                     btnBuildSide.IsEnabled = false;
-                    await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(win, fac.Name, showQrModalAfter: false);
+                    await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(win, fac.Name, openDistributionAfter: false);
                 }
                 catch { }
                 finally
@@ -1767,7 +1679,7 @@ namespace FieldTakHub.Builder.Services
             };
 
             bottomBtnsGrid.Children.Add(btnFolders);
-            bottomBtnsGrid.Children.Add(btnPoster);
+            bottomBtnsGrid.Children.Add(btnHandOut);
             bottomBtnsGrid.Children.Add(btnBuildSide);
             mainStack.Children.Add(bottomBtnsGrid);
 
@@ -1856,64 +1768,6 @@ namespace FieldTakHub.Builder.Services
             Current.DefaultFactionColorHex = string.IsNullOrWhiteSpace(active.ColorHex) ? "#2684FF" : active.ColorHex;
         }
 
-        private static async Task ExportSafezonePosterForFactionAsync(Window win, FactionProfileModel fac)
-        {
-            try
-            {
-                SaveSessionStateBackground(win);
-                BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
-                string sourceDir = GetPrimarySourceDirectory(win);
-                string eventName = GetEventNameFromWindow(win);
-                string parentDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(sourceDir)) ?? AppDomain.CurrentDomain.BaseDirectory;
-                string cleanName = SanitizeFileName(fac.Name).ToUpperInvariant();
-                string outDir = Path.Combine(parentDir, "out", cleanName);
-                Directory.CreateDirectory(outDir);
-
-                string posterOutPath = Path.Combine(outDir, $"Plakat_Safezone_A4_{eventName}_{cleanName}.png");
-                string ftakPath = Path.Combine(outDir, $"{eventName}_{cleanName}.ftak");
-
-                string sha256 = await Task.Run(() =>
-                {
-                    WriteConfigsToDirectory(sourceDir, fac);
-                    BuildFilteredFactionFtakArchive(sourceDir, ftakPath, fac, eventName);
-                    using var sha = SHA256.Create();
-                    using var stream = File.OpenRead(ftakPath);
-                    return Convert.ToHexString(sha.ComputeHash(stream));
-                });
-
-                string qrPayload = !string.IsNullOrWhiteSpace(fac.EnrollmentUri)
-                    ? fac.EnrollmentUri
-                    : $"ftak://provision?event={Uri.EscapeDataString(eventName)}&faction={Uri.EscapeDataString(cleanName)}&channel={Uri.EscapeDataString(fac.ChannelName)}&sha256={sha256.Substring(0, Math.Min(16, sha256.Length))}";
-
-                RenderStandaloneQrPng(Path.Combine(outDir, $"QR_{eventName}_{cleanName}.png"), qrPayload);
-                RenderSafezoneA4PosterPng(posterOutPath, eventName, fac, qrPayload, sha256);
-
-                if (File.Exists(posterOutPath))
-                {
-                    try { Process.Start(new ProcessStartInfo { FileName = posterOutPath, UseShellExecute = true }); } catch { }
-                }
-                TryOpenFolderInExplorer(outDir);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("B\u0142\u0105d generowania Plakatu + QR: " + ex.Message, "Field TAK Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-        }
-
-        private static void RenderStandaloneQrPng(string qrOutPath, string qrPayload)
-        {
-            const int sz = 520;
-            var visual = new DrawingVisual();
-            using (DrawingContext dc = visual.RenderOpen())
-            {
-                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, sz, sz));
-                QrService.DrawQr(dc, qrPayload ?? "FieldTakHub", 35, 35, sz - 70);
-            }
-            var rtb = new RenderTargetBitmap(sz, sz, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
-            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(rtb));
-            using var fs = new FileStream(qrOutPath, FileMode.Create, FileAccess.Write); enc.Save(fs);
-        }
-
         /// <summary>
         /// Folder source: ostatnio używany (zapisany w projekcie i sesji), a gdy go nie ma — domyślny projekt roboczy
         /// (Dokumenty\FieldTAKHub\Projects\Field-TAK-Package\source). Wcześniej Builder zgadywał folder z tekstu każdego
@@ -1929,6 +1783,42 @@ namespace FieldTakHub.Builder.Services
             catch { resolved = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workspace", "source"); }
             LastKnownSourceDir = resolved;
             return resolved;
+        }
+
+        /// <summary>Klucz sieci Wi-Fi do kodów Wi-Fi w pliku projektu (etap 2).</summary>
+        internal const string DistributionWifiJsonKey = "distributionWifi";
+
+        /// <summary>Folder paczki strony: out\&lt;STRONA&gt;\ obok folderu source — ten sam, w którym buduje generator paczek.</summary>
+        internal static string GetFactionOutputDirectory(Window win, string factionName)
+        {
+            string sourceDir = GetPrimarySourceDirectory(win);
+            string parentDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(sourceDir)) ?? AppDomain.CurrentDomain.BaseDirectory;
+            return Path.Combine(parentDir, "out", SanitizeFileName(factionName).ToUpperInvariant());
+        }
+
+        /// <summary>
+        /// Stały token adresu Wi-Fi strony, zapisywany w projekcie: kod Wi-Fi na plakacie działa też po ponownym
+        /// uruchomieniu Buildera. Powstaje przy pierwszym użyciu, nie przy wczytaniu — starsze projekty się nie zmieniają.
+        /// </summary>
+        internal static string EnsureLanToken(FactionProfileModel fac)
+        {
+            if (fac == null) return "";
+            bool usedByOtherSide = _factions.Any(other => !ReferenceEquals(other, fac) && string.Equals(other.LanToken, fac.LanToken, StringComparison.Ordinal));
+            if (!LanShareTokens.IsWellFormed(fac.LanToken) || usedByOtherSide)
+            {
+                fac.LanToken = LanShareTokens.NewToken();
+                MarkDirty();
+            }
+            return fac.LanToken;
+        }
+
+        /// <summary>Nowy token strony — dotychczasowe kody i plakaty Wi-Fi tej strony przestają działać.</summary>
+        internal static string RenewLanToken(FactionProfileModel fac)
+        {
+            if (fac == null) return "";
+            fac.LanToken = LanShareTokens.NewToken();
+            MarkDirty();
+            return fac.LanToken;
         }
 
         /// <summary>Pole nazwy wydarzenia w sekcji 1 — po nazwie z XAML (x:Name="NameBox"), nie po sąsiednim napisie.</summary>
@@ -2028,153 +1918,6 @@ namespace FieldTakHub.Builder.Services
                 });
             }
             return arr;
-        }
-
-        private static void BuildFilteredFactionFtakArchive(string sourceDir, string destinationFtakPath, FactionProfileModel fac, string eventName)
-        {
-            if (File.Exists(destinationFtakPath)) File.Delete(destinationFtakPath);
-            string cleanName = SanitizeFileName(fac.Name);
-            using var fs = new FileStream(destinationFtakPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-            using var archive = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8);
-
-            if (Directory.Exists(sourceDir))
-            {
-                string targetFactionPrefix = $"factions/{cleanName.ToLowerInvariant()}/";
-                foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
-                {
-                    string fileName = Path.GetFileName(file);
-                    if (fileName.StartsWith(".") || fileName.Equals("WORKSPACE_HELP.txt", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".fthproj", StringComparison.OrdinalIgnoreCase)) continue;
-                    string rel = Path.GetRelativePath(sourceDir, file).Replace('\\', '/');
-                    string relLower = rel.ToLowerInvariant();
-                    if (relLower.StartsWith("factions/") && !cleanName.Equals("ORGA", StringComparison.OrdinalIgnoreCase) && !relLower.StartsWith(targetFactionPrefix)) continue;
-
-                    var entry = archive.CreateEntry($"source/{rel}", CompressionLevel.Optimal);
-                    using var entryStream = entry.Open();
-                    using var fileStream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    fileStream.CopyTo(entryStream);
-                }
-            }
-
-            var manifestObj = new JsonObject
-            {
-                ["schemaVersion"] = "2.4",
-                ["packageId"] = $"{eventName.ToLowerInvariant()}-{cleanName.ToLowerInvariant()}",
-                ["packageName"] = $"{eventName} ({fac.Name})",
-                ["faction"] = fac.Name,
-                ["factionColor"] = fac.ColorHex,
-                ["channelName"] = fac.ChannelName,
-                ["psk"] = fac.Psk,
-                ["pliStrategy"] = fac.PliStrategy,
-                ["loraRegion"] = fac.LoraRegion,
-                ["loraModemPreset"] = fac.LoraModemPreset,
-                ["emergencyPhone"] = fac.EmergencyPhone ?? "",
-                ["voiceChannels"] = SerializeVoiceChannelsToJsonArray(fac.VoiceChannels),
-                ["createdAt"] = DateTimeOffset.UtcNow.ToString("o"),
-                // Jedna ważność paczek z sekcji 1 (wcześniej osobne, niewidoczne pole w karcie każdej strony).
-                ["neverExpires"] = (Current.PackageValidityHours <= 0),
-                ["expiresAt"] = (Current.PackageValidityHours <= 0) ? DateTimeOffset.UtcNow.AddYears(100).ToString("o") : DateTimeOffset.UtcNow.AddHours(Current.PackageValidityHours).ToString("o")
-            };
-            var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
-            using var ms = new StreamWriter(manifestEntry.Open(), Encoding.UTF8);
-            ms.Write(manifestObj.ToJsonString(IndentedJsonOptions));
-        }
-
-        private static void RenderSafezoneA4PosterPng(string outputPath, string eventName, FactionProfileModel fac, string qrPayload, string sha256Hex)
-        {
-            const int width = 1240, height = 1754;
-            var facBrush = BrushFromHex(fac.ColorHex, Color.FromRgb(38, 132, 255));
-            var visual = new DrawingVisual();
-            using (DrawingContext dc = visual.RenderOpen())
-            {
-                dc.DrawRectangle(BrushCardBg, null, new Rect(0, 0, width, height));
-                dc.DrawRoundedRectangle(null, new Pen(BrushAccent, 4), new Rect(28, 28, width - 56, height - 56), 18, 18);
-
-                dc.DrawRoundedRectangle(facBrush, null, new Rect(64, 60, width - 128, 118), 14, 14);
-                DrawCenteredText(dc, "FIELD TAK HUB 2.4 — KARTA WDROŻENIOWA I ŁĄCZNOŚCI SAFEZONE", 22, Brushes.White, width / 2.0, 78, true);
-                DrawCenteredText(dc, $"OPERACJA: {eventName.ToUpperInvariant()}   •   STRONA: {fac.Name.ToUpperInvariant()}", 32, Brushes.White, width / 2.0, 116, true);
-
-                double curY = 205;
-
-                if (fac.PosterShowQr)
-                {
-                    double qrBoxSize = (fac.PosterShowRadioTable && fac.PosterShowSteps) ? 450 : 540;
-                    double qrBoxX = (width - qrBoxSize) / 2.0;
-                    dc.DrawRoundedRectangle(Brushes.White, new Pen(BrushAccent, 4), new Rect(qrBoxX, curY, qrBoxSize, qrBoxSize), 16, 16);
-                    // Prawdziwy, skanowalny kod QR (wcześniej atrapa: wzór z hasha SHA-256 udający QR).
-                    QrService.DrawQr(dc, qrPayload ?? "FieldTakHub", qrBoxX + 36, curY + 36, qrBoxSize - 72);
-                    curY += qrBoxSize + 22;
-                }
-
-                if (fac.PosterShowTechParams)
-                {
-                    dc.DrawRoundedRectangle(BrushItemBg, new Pen(BrushTileBorder, 2), new Rect(64, curY, width - 128, 72), 10, 10);
-                    DrawCenteredText(dc, $"SZYFROWANA ŁĄCZNOŚĆ CYFROWA ATAK / MESHTASTIC — KANAŁ: {fac.ChannelName}", 18, BrushAccent, width / 2.0, curY + 12, true);
-                    DrawCenteredText(dc, $"Region LoRa: {fac.LoraRegion} ({fac.LoraModemPreset})   |   Skoki: {fac.HopLimit}   |   SHA-256: {sha256Hex.Substring(0, Math.Min(16, sha256Hex.Length))}...", 16, Brushes.White, width / 2.0, curY + 40, false);
-                    curY += 94;
-                }
-
-                // Tabela tylko z prawdziwymi kanałami strony — wcześniej pusta lista zamieniała się tu w przykładowe częstotliwości.
-                // Pasek SOS tylko z wpisanym numerem — wcześniej był tu zmyślony numer albo zastępczy napis.
-                var channels = fac.VoiceChannels ?? new List<VoiceChannelModel>();
-                string sosPhone = (fac.EmergencyPhone ?? "").Trim();
-                if (fac.PosterShowRadioTable && (channels.Count > 0 || sosPhone.Length > 0))
-                {
-                    int rowCount = Math.Min(channels.Count, 8);
-                    double rowH = 44;
-                    double sosH = sosPhone.Length > 0 ? 54 : 6;
-                    double tableH = 54 + (rowCount > 0 ? 42 : 0) + (rowCount * rowH) + sosH;
-
-                    dc.DrawRoundedRectangle(BrushItemBg, new Pen(BrushAccent, 2.5), new Rect(64, curY, width - 128, tableH), 12, 12);
-                    DrawCenteredText(dc, $"📻 TABELA CZĘSTOTLIWOŚCI GŁOSOWYCH (PMR / VHF / UHF / DMR) — {fac.Name.ToUpperInvariant()}", 21, BrushAccent, width / 2.0, curY + 14, true);
-
-                    double hdrY = curY + 52;
-                    if (rowCount > 0)
-                    {
-                        dc.DrawRectangle(BrushInputBg, null, new Rect(84, hdrY, width - 168, 38));
-                        DrawLeftText(dc, "ROLA / KANAŁ", 16, BrushMutedText, 104, hdrY + 8, true);
-                        DrawLeftText(dc, "PASMO", 16, BrushMutedText, 430, hdrY + 8, true);
-                        DrawLeftText(dc, "CZĘSTOTLIWOŚĆ / KANAŁ", 16, BrushMutedText, 575, hdrY + 8, true);
-                        DrawLeftText(dc, "TON CTCSS / DCS / DMR TG", 16, BrushMutedText, 880, hdrY + 8, true);
-                    }
-
-                    double rY = rowCount > 0 ? hdrY + 40 : hdrY - 2;
-                    for (int i = 0; i < rowCount; i++)
-                    {
-                        var ch = channels[i];
-                        if (i % 2 == 1)
-                            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(90, 8, 19, 22)), null, new Rect(84, rY, width - 168, rowH));
-
-                        DrawLeftText(dc, ch.RoleName, 18, Brushes.White, 104, rY + 10, true);
-                        DrawLeftText(dc, ch.BandType, 17, BrushAccent, 430, rY + 10, true);
-                        DrawLeftText(dc, ch.FreqMhz, 18, Brushes.White, 575, rY + 10, true);
-                        DrawLeftText(dc, ch.ToneOrCode, 17, Brushes.White, 880, rY + 10, false);
-                        rY += rowH;
-                    }
-
-                    if (sosPhone.Length > 0)
-                    {
-                        dc.DrawRoundedRectangle(BrushRedMinus, null, new Rect(84, rY + 6, width - 168, 40), 6, 6);
-                        DrawCenteredText(dc, $"🚨 NUMER ALARMOWY SOS MGRS (ORGA / MEDYK):  {sosPhone}", 19, Brushes.White, width / 2.0, rY + 14, true);
-                    }
-
-                    curY += tableH + 22;
-                }
-
-                if (fac.PosterShowSteps && curY < height - 160)
-                {
-                    double stepsH = Math.Min(210, height - curY - 54);
-                    dc.DrawRoundedRectangle(BrushInputBg, new Pen(BrushTileBorder, 2), new Rect(64, curY, width - 128, stepsH), 12, 12);
-                    DrawCenteredText(dc, "⚡ SZYBKIE WDROŻENIE W 3 KROKACH (FIELD TAK HUB ANDROID)", 20, BrushAccent, width / 2.0, curY + 14, true);
-                    DrawLeftText(dc, "1. Otwórz aplikację Field TAK Hub na telefonie i zeskanuj powyższy kod QR swojej strony konfliktu.", 17, Brushes.White, 96, curY + 56, false);
-                    DrawLeftText(dc, "2. Wpisz swój Callsign i zatwierdź automatyczną konfigurację ATAK-CIV, map offline oraz radia Meshtastic.", 17, Brushes.White, 96, curY + 94, false);
-                    DrawLeftText(dc, channels.Count > 0 && fac.PosterShowRadioTable
-                        ? "3. Ustaw radio głosowe wg tabeli powyżej. W razie wypadku użyj przycisku SOS MGRS w aplikacji."
-                        : "3. W razie wypadku użyj przycisku SOS MGRS w aplikacji.", 17, Brushes.White, 96, curY + 132, false);
-                }
-            }
-            var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); rtb.Render(visual);
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(rtb));
-            using var outStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write); encoder.Save(outStream);
         }
 
         internal static void DrawCenteredText(DrawingContext dc, string text, double fontSize, Brush brush, double centerX, double y, bool bold)
@@ -2340,73 +2083,6 @@ namespace FieldTakHub.Builder.Services
             ApplyUnifiedComboBoxTheme(cb, win);
             cb.SelectionChanged += (_, __) => { if (cb.SelectedItem is string str) { MarkDirty(); onChg(str); } };
             return cb;
-        }
-
-        public static void WriteGeneratedConfigsIfInteractive(string tgt)
-        {
-            if (string.IsNullOrWhiteSpace(tgt) || tgt.Contains("fth-analyze-", StringComparison.OrdinalIgnoreCase)) return;
-            LastKnownSourceDir = tgt;
-            if (Application.Current == null || !_isSessionInitialized) return;
-            EnsureDefaultFactions();
-            WriteConfigsToDirectory(tgt, _factions[0]);
-        }
-
-        private static JsonObject GetOrCreateJsonObject(JsonObject parent, string key)
-        {
-            if (parent.TryGetPropertyValue(key, out JsonNode existingNode) && existingNode is JsonObject existingObj)
-                return existingObj;
-            var created = new JsonObject();
-            parent[key] = created;
-            return created;
-        }
-
-        private static void WriteConfigsToDirectory(string tgt, FactionProfileModel fac = null)
-        {
-            if (string.IsNullOrWhiteSpace(tgt)) return;
-            try
-            {
-                EnsureDefaultFactions(); fac ??= _factions[0];
-                Directory.CreateDirectory(tgt);
-                string jsonPath = Path.Combine(tgt, "tactical_config.json");
-                JsonObject root = null;
-                if (File.Exists(jsonPath)) { try { root = JsonNode.Parse(File.ReadAllText(jsonPath, Encoding.UTF8)) as JsonObject; } catch { } }
-                root ??= new JsonObject();
-
-                root["faction"] = fac.Name;
-                root["factionColor"] = fac.ColorHex;
-                root["emergencyPhone"] = fac.EmergencyPhone ?? "";
-                root["voiceChannels"] = SerializeVoiceChannelsToJsonArray(fac.VoiceChannels);
-                root["packageValidityHours"] = Current.PackageValidityHours;
-                root["qrValidityHours"] = Current.PackageValidityHours;
-                root["neverExpires"] = (Current.PackageValidityHours <= 0);
-                root["expiresAt"] = (Current.PackageValidityHours <= 0) ? DateTimeOffset.UtcNow.AddYears(100).ToString("o") : DateTimeOffset.UtcNow.AddHours(Current.PackageValidityHours).ToString("o");
-
-                JsonObject atak = GetOrCreateJsonObject(root, "atak");
-                atak["locationReportingStrategy"] = fac.PliStrategy;
-                atak["constantReportingRateReliable"] = fac.ConstRateReliable;
-                atak["constantReportingRateUnreliable"] = fac.ConstRateUnreliable;
-                atak["dynamicReportingRateMinReliable"] = fac.DynRateMin;
-                atak["dynamicReportingRateMaxReliable"] = fac.DynRateMax;
-                atak["dynamicReportingRateStationaryReliable"] = fac.StationaryReliable;
-                atak["dynamicReportingRateStationaryUnreliable"] = fac.StationaryMesh;
-                atak["tcpConnectTimeout"] = fac.TcpTimeout;
-                atak["dispatchLocationCotExternal"] = fac.DispatchCotExternal;
-                atak["enableNonStreamingConnections"] = fac.EnableMeshNonStreaming;
-
-                JsonObject ots = GetOrCreateJsonObject(root, "openTakServer");
-                ots["host"] = fac.OtsHost; ots["enrollmentUri"] = fac.EnrollmentUri; ots["gatewayEnabled"] = fac.GatewayEnabled;
-
-                JsonObject mesh = GetOrCreateJsonObject(root, "meshtastic");
-                mesh["mode"] = fac.MeshMode; mesh["role"] = fac.DeviceRole; mesh["model"] = fac.HardwareModel;
-                mesh["region"] = fac.LoraRegion; mesh["modemPreset"] = fac.LoraModemPreset; mesh["hopLimit"] = fac.HopLimit;
-                mesh["channelName"] = fac.ChannelName; mesh["channelUrl"] = fac.ChannelUrl; mesh["psk"] = fac.Psk;
-
-                JsonObject lora = GetOrCreateJsonObject(mesh, "lora");
-                lora["region"] = fac.LoraRegion; lora["modemPreset"] = fac.LoraModemPreset; lora["channelName"] = fac.ChannelName; lora["psk"] = fac.Psk;
-
-                File.WriteAllText(jsonPath, root.ToJsonString(IndentedJsonOptions), Encoding.UTF8);
-            }
-            catch { }
         }
     }
 }

@@ -34,8 +34,6 @@ namespace FieldTakHub.Builder.Services
         private static readonly HashSet<int> InitializedWindows = new HashSet<int>();
         private static bool _zeroStateAppliedOnBoot;
         private static bool _isUpdatingNav;
-        private static long _lastAutoI18nTick;
-        private static bool _hasUserLoadedProject;
 
         private static Grid _rootDockGrid;
         private static ColumnDefinition _rootSidebarColumnDef;
@@ -96,14 +94,7 @@ namespace FieldTakHub.Builder.Services
             if (InitializedWindows.Add(hash))
             {
                 BuilderI18n.LanguageChanged += _ => RefreshSidebarLocalization(win);
-                win.Loaded += (_, __) =>
-                {
-                    EnsureRootDockSidebar(win);
-                    if (!_hasUserLoadedProject)
-                    {
-                        ResetMainWindowTextBoxesToZeroState(win);
-                    }
-                };
+                win.Loaded += (_, __) => EnsureRootDockSidebar(win);
                 win.ContentRendered += (_, __) => EnsureRootDockSidebar(win);
                 win.LayoutUpdated += (_, __) => EnforceRootSidebarColumnBounds(win);
                 BuilderShell.Attach(win);
@@ -137,22 +128,17 @@ namespace FieldTakHub.Builder.Services
             try
             {
                 string sourceDir = TacticalConfigPanel.GetPrimarySourceDirectory(win);
-                Directory.CreateDirectory(sourceDir);
-                Directory.CreateDirectory(Path.Combine(sourceDir, "ATAK"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "Meshtastic"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "apk"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "plugins"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "datapackage"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "maps"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "certs"));
-                Directory.CreateDirectory(Path.Combine(sourceDir, "factions"));
+                string outBaseDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(sourceDir)) ?? AppDomain.CurrentDomain.BaseDirectory;
+                string outDir = Path.Combine(outBaseDir, "out");
+
+                // Podfoldery source i plik pomocy README-WRZUC-PLIKI-TUTAJ.txt — ta sama lista i ten sam opis co w domyślnym
+                // projekcie. Do etapu 3 domyślny projekt dostawał drugi zestaw folderów i opis usuniętego silnika 2.3.
+                new WorkspaceService().EnsureSourceTree(sourceDir, outDir);
 
                 // Przykładowe nakładki strefa_<strona>.kml, które Builder kiedyś sam tworzył (punkt „HQ” w stałym
                 // miejscu), jechały w paczkach jak prawdziwe. Usuwamy tylko nietknięte — zmienione przez kogoś zostają.
                 TacticalConfigPanel.RemoveGeneratedSampleOverlays(sourceDir);
 
-                string outBaseDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(sourceDir)) ?? AppDomain.CurrentDomain.BaseDirectory;
-                string outDir = Path.Combine(outBaseDir, "out");
                 if (Directory.Exists(outDir))
                 {
                     string[] legacyDirs = new string[] { "release_factions", "temp", "staging", "work", "cache", "legacy" };
@@ -402,7 +388,6 @@ namespace FieldTakHub.Builder.Services
                 if (!savedOk) return;
             }
 
-            _hasUserLoadedProject = false;
             CurrentProjectFilePath = "";
 
             // 1. Zapisz czysty stan zerowy (obejmujący zarówno Factions jak i puste mapState)
@@ -418,9 +403,7 @@ namespace FieldTakHub.Builder.Services
             // 4. Przeładuj stan zerowy we wszystkich modułach (w tym wywołaj natywny loader z zeroPath, aby wyczyścić obiekty na Mapie 1:1)
             ReloadProjectAndMapStateEverywhere(win, zeroPath);
 
-            var allElements = GetAllVisualDescendants(win).ToList();
-            CaptureAndCollapseTopMenuBar(allElements);
-                CollapseObsoleteBuilderModeSelector(allElements);
+            CaptureAndCollapseTopMenuBar(GetAllVisualDescendants(win).ToList());
 
             SetPendingSidebarProjectPath(zeroPath);
             try
@@ -436,8 +419,6 @@ namespace FieldTakHub.Builder.Services
             {
                 SetPendingSidebarProjectPath("");
             }
-
-            ResetMainWindowTextBoxesToZeroState(win);
 
             // 5. Odśwież aktualnie otwarty moduł (np. jeśli użytkownik był na Mapie lub OPORD, od razu zobaczy wyzerowany ekran)
             SwitchActiveModule(win, _currentModule);
@@ -457,14 +438,11 @@ namespace FieldTakHub.Builder.Services
             if (dlg.ShowDialog(win) != true || !File.Exists(dlg.FileName))
                 return;
 
-            _hasUserLoadedProject = true;
             CurrentProjectFilePath = dlg.FileName;
 
             ReloadProjectAndMapStateEverywhere(win, dlg.FileName);
 
-            var allElements = GetAllVisualDescendants(win).ToList();
-            CaptureAndCollapseTopMenuBar(allElements);
-                CollapseObsoleteBuilderModeSelector(allElements);
+            CaptureAndCollapseTopMenuBar(GetAllVisualDescendants(win).ToList());
 
             SetPendingSidebarProjectPath(dlg.FileName);
             try
@@ -493,9 +471,7 @@ namespace FieldTakHub.Builder.Services
                 catch { }
             }
 
-            var updatedDescendants = GetAllVisualDescendants(win).ToList();
-            CollapseObsoleteBuilderModeSelector(updatedDescendants);
-            RemoveDuplicateInnerSidebars(win, updatedDescendants);
+            RemoveDuplicateInnerSidebars(win, GetAllVisualDescendants(win).ToList());
             BuilderI18n.ApplyLanguageToVisualTree(win);
             BuilderShell.MarkProjectReplaced();
         }
@@ -515,9 +491,7 @@ namespace FieldTakHub.Builder.Services
 
         public static void InvokeSupportCreatorAction(Window win)
         {
-            var allElements = GetAllVisualDescendants(win).ToList();
-            CaptureAndCollapseTopMenuBar(allElements);
-                CollapseObsoleteBuilderModeSelector(allElements);
+            CaptureAndCollapseTopMenuBar(GetAllVisualDescendants(win).ToList());
 
             if (_originalSupportCreatorButton != null)
             {
@@ -612,7 +586,6 @@ namespace FieldTakHub.Builder.Services
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || IsInternalDraftPath(path)) return;
             CurrentProjectFilePath = path;
-            _hasUserLoadedProject = true;
             TacticalConfigPanel.CurrentDraftProjectPath = path;
             RefreshProjectLabel();
         }
@@ -858,23 +831,6 @@ namespace FieldTakHub.Builder.Services
             catch { }
         }
 
-        private static void ResetMainWindowTextBoxesToZeroState(Window win)
-        {
-            if (_hasUserLoadedProject || !string.IsNullOrEmpty(CurrentProjectFilePath))
-                return;
-
-            foreach (var tb in GetAllVisualDescendants(win).OfType<TextBox>())
-            {
-                string val = (tb.Text ?? "").Trim();
-                if (val.Contains("ggzstak", StringComparison.OrdinalIgnoreCase) ||
-                    val.Contains("GGZS", StringComparison.OrdinalIgnoreCase) ||
-                    val.Contains("MILSIM", StringComparison.OrdinalIgnoreCase))
-                {
-                    tb.Text = "";
-                }
-            }
-        }
-
         public static void ToggleSidebarCollapsed()
         {
             _isSidebarCollapsed = !_isSidebarCollapsed;
@@ -918,8 +874,6 @@ namespace FieldTakHub.Builder.Services
                 var allElements = GetAllVisualDescendants(win).ToList();
 
                 CaptureAndCollapseTopMenuBar(allElements);
-                CollapseObsoleteBuilderModeSelector(allElements);
-                CollapseLegacyLeftSidebarColumn(win, allElements);
 
                 if (win.Content is Grid currentTopGrid && string.Equals(currentTopGrid.Tag?.ToString(), "FTH_ROOT_LAYOUT_GRID", StringComparison.Ordinal))
                 {
@@ -978,10 +932,8 @@ namespace FieldTakHub.Builder.Services
                 _rootDockGrid.Children.Add(_rightWorkspaceGrid);
                 win.Content = _rootDockGrid;
 
-                var updatedDescendants = GetAllVisualDescendants(win).ToList();
-            CollapseObsoleteBuilderModeSelector(updatedDescendants);
-            RemoveDuplicateInnerSidebars(win, updatedDescendants);
-            BuilderI18n.ApplyLanguageToVisualTree(win);
+                RemoveDuplicateInnerSidebars(win, GetAllVisualDescendants(win).ToList());
+                BuilderI18n.ApplyLanguageToVisualTree(win);
                 ApplySidebarCollapseState();
                 RefreshSidebarLocalization(win);
                 UpdateSidebarActiveButtonHighlight();
@@ -1047,17 +999,10 @@ namespace FieldTakHub.Builder.Services
         private static void EnforceRootSidebarColumnBounds(Window win)
         {
             if (_isUpdatingNav || _rootDockGrid == null || _injectedSidebarContainer == null) return;
+            // Wywoływane przy każdym LayoutUpdated — bez przeglądania drzewa okna (do etapu 3 każdy przebieg układu
+            // przeglądał całe okno w poszukiwaniu ukrytego przełącznika „Tryb Buildera”).
             try
             {
-                CollapseObsoleteBuilderModeSelector(GetAllVisualDescendants(win).ToList());
-                long nowTick = Environment.TickCount64;
-                if (nowTick - _lastAutoI18nTick > 250)
-                {
-                    _lastAutoI18nTick = nowTick;
-                    var currentDescendants = GetAllVisualDescendants(win).ToList();
-                    CollapseObsoleteBuilderModeSelector(currentDescendants);
-                    // I18n runs only on language toggle or module switch
-                }
                 if (_injectedSidebarContainer.Visibility != Visibility.Visible)
                     _injectedSidebarContainer.Visibility = Visibility.Visible;
                 if (Grid.GetColumn(_injectedSidebarContainer) != 0)
@@ -1080,96 +1025,7 @@ namespace FieldTakHub.Builder.Services
             catch { }
         }
 
-        
-        private static void CollapseObsoleteBuilderModeSelector(List<DependencyObject> allElements)
-        {
-            try
-            {
-                foreach (var tb in allElements.OfType<TextBlock>())
-                {
-                    string t = (tb.Text ?? "").Trim();
-                    if (t.Equals("Tryb Buildera", StringComparison.OrdinalIgnoreCase) ||
-                        t.Equals("Tryb Buildera:", StringComparison.OrdinalIgnoreCase) ||
-                        t.Equals("Builder Mode", StringComparison.OrdinalIgnoreCase) ||
-                        t.Equals("Builder Mode:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        tb.Visibility = Visibility.Collapsed;
-                        tb.Width = 0;
-                        tb.Height = 0;
-                        tb.Margin = new Thickness(0);
-
-                        DependencyObject parent = VisualTreeHelper.GetParent(tb);
-                        if (parent is Panel p)
-                        {
-                            foreach (UIElement ch in p.Children)
-                            {
-                                if (ch is ComboBox cb)
-                                {
-                                    cb.Visibility = Visibility.Collapsed;
-                                    cb.Width = 0;
-                                    cb.Height = 0;
-                                    cb.Margin = new Thickness(0);
-                                }
-                            }
-                            if (p.Children.Count <= 3)
-                            {
-                                p.Visibility = Visibility.Collapsed;
-                                p.Width = 0;
-                                p.Height = 0;
-                                p.Margin = new Thickness(0);
-                                if (VisualTreeHelper.GetParent(p) is Border b && b.ActualHeight < 80 && b.ActualWidth < 450)
-                                {
-                                    b.Visibility = Visibility.Collapsed;
-                                    b.Width = 0;
-                                    b.Height = 0;
-                                    b.Margin = new Thickness(0);
-                                    b.Padding = new Thickness(0);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                foreach (var cb in allElements.OfType<ComboBox>())
-                {
-                    if (_injectedSidebarContainer != null && IsDescendantOf(_injectedSidebarContainer, cb))
-                        continue;
-
-                    bool isModeCombo = false;
-                    foreach (var item in cb.Items)
-                    {
-                        string itemStr = (item is ComboBoxItem cbi ? cbi.Content?.ToString() : item?.ToString()) ?? "";
-                        if (itemStr.Contains("Tryb prosty", StringComparison.OrdinalIgnoreCase) ||
-                            itemStr.Contains("Tryb zaawansowany", StringComparison.OrdinalIgnoreCase) ||
-                            itemStr.Contains("Simple Mode", StringComparison.OrdinalIgnoreCase) ||
-                            itemStr.Contains("Advanced Mode", StringComparison.OrdinalIgnoreCase))
-                        {
-                            isModeCombo = true;
-                            break;
-                        }
-                    }
-
-                    if (isModeCombo)
-                    {
-                        cb.Visibility = Visibility.Collapsed;
-                        cb.Width = 0;
-                        cb.Height = 0;
-                        cb.Margin = new Thickness(0);
-
-                        if (VisualTreeHelper.GetParent(cb) is Panel p && p.Children.Count <= 3)
-                        {
-                            p.Visibility = Visibility.Collapsed;
-                            p.Width = 0;
-                            p.Height = 0;
-                            p.Margin = new Thickness(0);
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
-
-private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allElements)
+        private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allElements)
         {
             foreach (var btn in allElements.OfType<ButtonBase>())
             {
@@ -1274,70 +1130,6 @@ private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allEleme
                             }
                         }
                     }
-                }
-            }
-        }
-
-        private static void CollapseLegacyLeftSidebarColumn(Window win, List<DependencyObject> allElements)
-        {
-            foreach (var g in allElements.OfType<Grid>())
-            {
-                if (string.Equals(g.Name, "AppLayout", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (g.ColumnDefinitions.Count >= 2)
-                    {
-                        g.ColumnDefinitions[0].Width = new GridLength(0);
-                        g.ColumnDefinitions[0].MinWidth = 0;
-                        g.ColumnDefinitions[0].MaxWidth = 0;
-                    }
-                    if (g.RowDefinitions.Count >= 2)
-                    {
-                        g.RowDefinitions[0].Height = new GridLength(0);
-                        g.RowDefinitions[0].MinHeight = 0;
-                        g.RowDefinitions[0].MaxHeight = 0;
-                    }
-                }
-            }
-            string[] legacySidebarTexts = new string[]
-            {
-                "Certyfikaty TAK Server",
-                "Konfiguracja połączenia i Data Packages",
-                "Konfiguracja radia i sieci",
-                "Profile i ustawienia",
-                "Preferencje aplikacji",
-                "Utwórz paczkę dla uczestników"
-            };
-
-            foreach (var tb in allElements.OfType<TextBlock>())
-            {
-                if (_injectedSidebarContainer != null && IsDescendantOf(_injectedSidebarContainer, tb))
-                    continue;
-
-                string t = (tb.Text ?? "").Trim();
-                bool matched = false;
-                for (int i = 0; i < legacySidebarTexts.Length; i++)
-                {
-                    if (t.Contains(legacySidebarTexts[i], StringComparison.OrdinalIgnoreCase))
-                    {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) continue;
-
-                DependencyObject curr = tb;
-                while (curr != null && curr != win && curr != _rootDockGrid && curr != _rightWorkspaceGrid)
-                {
-                    DependencyObject parent = VisualTreeHelper.GetParent(curr);
-                    if (parent is Grid g && g != _rootDockGrid && g != _rightWorkspaceGrid && g.Tag?.ToString() != "FTH_MASTER_SHELL" && g.ColumnDefinitions.Count >= 2 && curr is FrameworkElement fe && Grid.GetColumn(fe) == 0)
-                    {
-                        g.ColumnDefinitions[0].Width = new GridLength(0);
-                        g.ColumnDefinitions[0].MinWidth = 0;
-                        fe.Visibility = Visibility.Collapsed;
-                        fe.Width = 0;
-                        break;
-                    }
-                    curr = parent;
                 }
             }
         }
@@ -1622,8 +1414,6 @@ private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allEleme
 
             var allElements = GetAllVisualDescendants(win).ToList();
             CaptureAndCollapseTopMenuBar(allElements);
-            CollapseObsoleteBuilderModeSelector(allElements);
-            CollapseLegacyLeftSidebarColumn(win, allElements);
             RemoveDuplicateInnerSidebars(win, allElements);
 
             var opordOverlay = OpordBuilderManager.CreateOrGetOpordOverlayView(win);
@@ -1949,48 +1739,6 @@ private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allEleme
 // [START_V34_CLEAN_SIDEBAR_ENGINE]
     public static class V34CleanSidebarAndHeaderEngine
     {
-        public static void ApplySidebarAndHeaderFixes(Window win)
-        {
-            var w = win ?? Application.Current?.MainWindow;
-            if (w == null) return;
-            try
-            {
-                if (w.MinWidth > 900) w.MinWidth = 900;
-                if (w.MinHeight > 560) w.MinHeight = 560;
-                RemoveLegacyTopBarAndBlackHeaderGap(w);
-            }
-            catch { }
-        }
-
-        public static void RemoveLegacyTopBarAndBlackHeaderGap(Window win)
-        {
-            var elements = GetLogicalTreeNodes(win);
-            foreach (var tb in elements.OfType<TextBlock>())
-            {
-                string txt = (tb.Text ?? "").Trim();
-                if (txt.Contains("TRYB PRACY BUILDERA", StringComparison.OrdinalIgnoreCase) ||
-                    txt.Contains("BUILDER MODE", StringComparison.OrdinalIgnoreCase))
-                {
-                    DependencyObject cur = tb;
-                    for (int depth = 0; depth < 6 && cur != null && !(cur is Window); depth++)
-                    {
-                        if (cur is Border b)
-                        {
-                            b.Visibility = Visibility.Collapsed;
-                            b.Height = 0;
-                            b.MinHeight = 0;
-                            b.Margin = new Thickness(0);
-                            b.Padding = new Thickness(0);
-                            b.BorderThickness = new Thickness(0);
-                            b.BorderBrush = Brushes.Transparent;
-                            b.Background = Brushes.Transparent;
-                        }
-                        cur = LogicalTreeHelper.GetParent(cur) ?? VisualTreeHelper.GetParent(cur);
-                    }
-                }
-            }
-        }
-
         public static List<DependencyObject> GetLogicalTreeNodes(DependencyObject root)
         {
             var result = new List<DependencyObject>(128);
@@ -2145,107 +1893,18 @@ private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allEleme
             return string.IsNullOrEmpty(r) ? "ORGA" : r;
         }
 
+        /// <summary>
+        /// Po przełączeniu modułu: lista stron dla rozkazu OPORD i generatora map. Do etapu 3 dodatkowo przeglądała całe okno,
+        /// żeby dopisać „(0 = bezterminowo)” do etykiet ważności z dawnego układu 2.3 i poprawiać kolory w kartach
+        /// z nagłówkiem „Generator Stron —”, których Builder już nie tworzy.
+        /// </summary>
         public static void ApplyFactionAndPackageFixes(Window win)
         {
             var w = win ?? Application.Current?.MainWindow;
             if (w == null) return;
 
             EnsureSharedFolderStructure();
-            var all = ScanAllWindowRoots(w);
-
-            foreach (var tb in all.OfType<TextBlock>())
-            {
-                string txt = (tb.Text ?? "").Trim();
-                if ((txt.Contains("Wa\u017Cno\u015B\u0107 paczki", StringComparison.OrdinalIgnoreCase) ||
-                     txt.Contains("Wa\u017Cno\u015B\u0107 kodu QR", StringComparison.OrdinalIgnoreCase) ||
-                     txt.Contains("Expiration", StringComparison.OrdinalIgnoreCase)) &&
-                    !txt.Contains("0 = bezterminowo", StringComparison.OrdinalIgnoreCase))
-                {
-                    tb.Text = txt.TrimEnd(':') + " (0 = bezterminowo):";
-                }
-            }
-
-            EnforceUniqueColorsAndNamesOnCards(all);
-            RefreshCachedFactions(w, all);
-        }
-
-        private static void EnforceUniqueColorsAndNamesOnCards(List<DependencyObject> all)
-        {
-            var usedColors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            var headers = all.OfType<TextBlock>()
-                .Where(t => (t.Text ?? "").Contains("Generator Stron \u2014", StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            for (int i = 0; i < headers.Count; i++)
-            {
-                var hdr = headers[i];
-                var card = FindFactionCardContainer(hdr);
-                if (card == null) continue;
-
-                var elems = V34CleanSidebarAndHeaderEngine.GetLogicalTreeNodes(card);
-                var firstBox = elems.OfType<TextBox>().FirstOrDefault();
-                if (firstBox != null)
-                {
-                    string curName = (firstBox.Text ?? "").Trim();
-                    if (usedNames.Contains(curName) && curName.StartsWith("STRONA-", StringComparison.OrdinalIgnoreCase))
-                    {
-                        int n = i + 1;
-                        while (usedNames.Contains("STRONA-" + n)) n++;
-                        curName = "STRONA-" + n;
-                        firstBox.Text = curName;
-                        hdr.Text = "Generator Stron \u2014 " + curName;
-                    }
-                    if (!string.IsNullOrWhiteSpace(curName))
-                        usedNames.Add(curName);
-                }
-
-                var colorBtn = elems.OfType<Button>().FirstOrDefault(b => Regex.IsMatch(ExtractButtonTextSafe(b), @"#[0-9A-Fa-f]{6}"));
-                if (colorBtn != null)
-                {
-                    Match m = Regex.Match(ExtractButtonTextSafe(colorBtn), @"#[0-9A-Fa-f]{6}");
-                    if (m.Success)
-                    {
-                        string hex = m.Value.ToUpperInvariant();
-                        if (usedColors.Contains(hex))
-                        {
-                            hex = GetNextUniqueFactionColorHex(null);
-                            ApplyHexColorToButton(colorBtn, hdr, hex);
-                        }
-                        usedColors.Add(hex);
-                        _allocatedColors.Add(hex);
-                    }
-                }
-            }
-        }
-
-        private static void ApplyHexColorToButton(Button colorBtn, TextBlock hdrTb, string hex)
-        {
-            try
-            {
-                var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-                if (colorBtn.Content is string)
-                {
-                    colorBtn.Content = "\u25A0 " + hex;
-                }
-                else if (colorBtn.Content is Panel p)
-                {
-                    foreach (var b in p.Children.OfType<Border>()) b.Background = brush;
-                    foreach (var s in p.Children.OfType<System.Windows.Shapes.Shape>()) s.Fill = brush;
-                    foreach (var t in p.Children.OfType<TextBlock>())
-                        if (t.Text != null && t.Text.Contains("#")) t.Text = hex;
-                }
-                colorBtn.BorderBrush = brush;
-
-                if (LogicalTreeHelper.GetParent(hdrTb) is Panel hdrParent)
-                {
-                    foreach (var s in hdrParent.Children.OfType<System.Windows.Shapes.Shape>()) s.Fill = brush;
-                    foreach (var b in hdrParent.Children.OfType<Border>())
-                        if (b.Width <= 20 && b.Height <= 20) b.Background = brush;
-                }
-            }
-            catch { }
+            RefreshCachedFactions(w);
         }
 
         public static DependencyObject FindFactionCardContainer(TextBlock hdrTb)
@@ -2681,13 +2340,4 @@ private static void CaptureAndCollapseTopMenuBar(List<DependencyObject> allEleme
         }
     }
     // [END_V34_CLEAN_USB_BRIDGE]
-
-    // [START_V34_STEP1_SHELL_FIXER]
-    public static class V34Step1ShellAndSidebarFixer
-    {
-        public static void AttachToMainWindow(Window win) { }
-        public static void ApplyAllStep1Fixes(Window win) { }
-        public static List<DependencyObject> CollectAllNodes(DependencyObject root) => V34CleanSidebarAndHeaderEngine.GetLogicalTreeNodes(root);
-    }
-    // [END_V34_STEP1_SHELL_FIXER]
 }
