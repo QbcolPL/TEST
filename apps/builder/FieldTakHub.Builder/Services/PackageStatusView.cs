@@ -56,7 +56,7 @@ namespace FieldTakHub.Builder.Services
         {
             if (_languageWindow != null) return;
             _languageWindow = win;
-            BuilderI18n.LanguageChanged += _ =>
+            BuilderI18n.LanguageChanged += language =>
             {
                 // Wynik budowania jest w języku, w którym go pokazano — po zmianie języka znika, reszta przelicza się od razu.
                 ShowBuildResult(win, "");
@@ -354,7 +354,7 @@ namespace FieldTakHub.Builder.Services
             try
             {
                 built = await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(
-                    win, onlySide, openDistributionAfter: false, onStatusUpdated: msg => ShowBuildResult(win, msg), openFolderAfter: false) ?? "";
+                    win, onlySide ?? "", openDistributionAfter: false, onStatusUpdated: msg => ShowBuildResult(win, msg), openFolderAfter: false) ?? "";
             }
             catch (Exception ex)
             {

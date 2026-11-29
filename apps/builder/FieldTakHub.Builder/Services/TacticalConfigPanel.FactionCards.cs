@@ -376,7 +376,7 @@ namespace FieldTakHub.Builder.Services
             // ── Kanały głosowe: podsumowanie, a pod „edytuj” tabela ──
             var voiceSummary = CardText("", 12.5, Brushes.White);
             voiceSummary.TextTrimming = TextTrimming.CharacterEllipsis;
-            void UpdateVoiceSummary() => voiceSummary.Text = FactionCardSpec.VoiceSummary(fac.VoiceChannels.Select(c => (c.RoleName, c.FreqMhz)), IsEnglishUi());
+            void UpdateVoiceSummary() => voiceSummary.Text = FactionCardSpec.VoiceSummary(fac.VoiceChannels.Select(c => ((string?)c.RoleName, (string?)c.FreqMhz)), IsEnglishUi());
             var voiceDetails = DetailsPanel();
             var voiceToggle = CardButton(win, "LinkButton", BuilderI18n.T("edytuj", "edit"));
             voiceDetails.Child = BuildVoiceChannelsEditor(win, fac, UpdateVoiceSummary);

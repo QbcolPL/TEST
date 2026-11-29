@@ -142,39 +142,39 @@ internal static class PackageStatusSpec
                 sides.Count.ToString(CultureInfo.InvariantCulture) + " · " + JoinNames(sides.Select(s => s.Name.Trim()), 3),
                 string.Join(", ", sides.Select(s => s.Name.Trim()))));
 
-        const StatusRowKind file = StatusRowKind.File;
+        const StatusRowKind fileRow = StatusRowKind.File;
         rows.Add(atakApks.Count > 0
-            ? new PackageStatusRow(StatusLevel.Ok, "ATAK (APK)", FirstAndMore(atakApks), string.Join("\n", atakApks), file)
+            ? new PackageStatusRow(StatusLevel.Ok, "ATAK (APK)", FirstAndMore(atakApks), string.Join("\n", atakApks), fileRow)
             : new PackageStatusRow(StatusLevel.Info, "ATAK (APK)", none,
-                L("Bez pliku APK telefony muszą mieć już zainstalowany ATAK.", "Without the APK the phones must already have ATAK installed."), file));
+                L("Bez pliku APK telefony muszą mieć już zainstalowany ATAK.", "Without the APK the phones must already have ATAK installed."), fileRow));
 
         rows.Add(meshtasticApks.Count > 0
-            ? new PackageStatusRow(StatusLevel.Ok, "Meshtastic (APK)", FirstAndMore(meshtasticApks), string.Join("\n", meshtasticApks), file)
+            ? new PackageStatusRow(StatusLevel.Ok, "Meshtastic (APK)", FirstAndMore(meshtasticApks), string.Join("\n", meshtasticApks), fileRow)
             : new PackageStatusRow(StatusLevel.Info, "Meshtastic (APK)", L("brak — telefon musi mieć aplikację", "none — the phone needs the app"),
-                L("Bez pliku APK aplikację Meshtastic trzeba zainstalować osobno.", "Without the APK the Meshtastic app has to be installed separately."), file));
+                L("Bez pliku APK aplikację Meshtastic trzeba zainstalować osobno.", "Without the APK the Meshtastic app has to be installed separately."), fileRow));
 
         rows.Add(new PackageStatusRow(plugins > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Pluginy ATAK", "ATAK plugins"),
             plugins > 0 ? Files(plugins) + " .apk" : none,
-            L("Pozostałe pliki .apk z folderu source.", "Other .apk files from the source folder."), file));
+            L("Pozostałe pliki .apk z folderu source.", "Other .apk files from the source folder."), fileRow));
 
         rows.Add(new PackageStatusRow(maps > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Mapy offline", "Offline maps"),
             maps > 0 ? Files(maps) + " · " + SizeText(mapBytes, culture) : none,
             L("Bazy map .mbtiles i .sqlite, np. z generatora map (zakładka Eksport → Mapa offline).",
-              ".mbtiles and .sqlite map databases, e.g. from the map generator (Export tab → offline map)."), file));
+              ".mbtiles and .sqlite map databases, e.g. from the map generator (Export tab → offline map)."), fileRow));
 
         rows.Add(new PackageStatusRow(overlays > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Nakładki i trasy", "Overlays and routes"),
             overlays > 0 ? Files(overlays) : none,
-            L("Pliki KMZ, KML i GPX, np. z generatora map („Do paczki .ftak”).", "KMZ, KML and GPX files, e.g. from the map generator (“To .ftak package”)."), file));
+            L("Pliki KMZ, KML i GPX, np. z generatora map („Do paczki .ftak”).", "KMZ, KML and GPX files, e.g. from the map generator (“To .ftak package”)."), fileRow));
 
         if (settings > 0)
         {
             rows.Add(new PackageStatusRow(StatusLevel.Ok, L("Certyfikaty i ustawienia", "Certificates and settings"), Files(settings),
-                L("Pliki .p12 i .pref.", ".p12 and .pref files."), file));
+                L("Pliki .p12 i .pref.", ".p12 and .pref files."), fileRow));
         }
         if (otherPackaged > 0)
         {
             rows.Add(new PackageStatusRow(StatusLevel.Ok, L("Inne dołączane", "Other included"), Files(otherPackaged),
-                L("Pliki .zip i .html.", ".zip and .html files."), file));
+                L("Pliki .zip i .html.", ".zip and .html files."), fileRow));
         }
 
         if (sides.Count > 0)
