@@ -118,7 +118,7 @@ fun CheatSheetScreen(state: HubState, vm: HubViewModel) {
             SecondaryButton("Odśwież status", Icons.Filled.Refresh, Modifier.weight(1f)) { vm.refreshStatus() }
         }
         Text(
-            "Field TAK Hub ${BuildConfig.VERSION_NAME} · obsługuje paczki Buildera: v2 (podpisane), v2.4, v3.0, QR offline i OPORD.",
+            "Field TAK Hub ${BuildConfig.VERSION_NAME} · obsługuje paczki Buildera: v2 i v3.0 (z podpisem wydawcy), v2.4, QR offline i OPORD.",
             color = Hub.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp)
         )
         Spacer(Modifier.height(16.dp))

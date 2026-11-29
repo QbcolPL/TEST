@@ -21,10 +21,10 @@ import com.fieldtakhub.hub.core.Hex
 import com.fieldtakhub.hub.core.Iso
 import com.fieldtakhub.hub.core.MeshChannel
 import com.fieldtakhub.hub.core.Mgrs
-import com.fieldtakhub.hub.core.PackageKind
 import com.fieldtakhub.hub.core.ProvisionDescriptor
 import com.fieldtakhub.hub.core.QrParser
 import com.fieldtakhub.hub.core.QrPayload
+import com.fieldtakhub.hub.core.SignatureInfo
 import com.fieldtakhub.hub.core.SignatureState
 import com.fieldtakhub.hub.core.Versions
 import com.fieldtakhub.hub.core.WifiCredentials
@@ -419,20 +419,30 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
             file.delete()
             throw FtakException("Paczka odrzucona: ${pkg.signature.detail}")
         }
+        // Trust on first use: the first signed package of an event/faction remembers its publisher key.
         val fingerprint = pkg.signature.fingerprint
-        if (pkg.kind == PackageKind.FTAK_V2 && fingerprint != null) {
-            val known = prefs.publisherFor(pkg.packageId)
-            if (known != null && !known.equals(fingerprint, ignoreCase = true)) {
-                _state.update { it.copy(busy = null) }
-                val ok = confirm(
-                    "Inny wydawca paczki!",
-                    "Paczkę „${pkg.title}” podpisał inny klucz niż poprzednio.\n\nPoprzedni: ${known.take(16)}\nTeraz: ${fingerprint.take(16)}\n\nImportuj tylko, jeśli organizator potwierdził zmianę klucza.",
-                    "Importuj mimo to"
-                )
-                if (!ok) {
-                    file.delete()
-                    return
-                }
+        val known = prefs.publisherFor(pkg.packageId)
+        if (fingerprint != null && known != null && !known.equals(fingerprint, ignoreCase = true)) {
+            _state.update { it.copy(busy = null) }
+            val ok = confirm(
+                "Inny wydawca paczki!",
+                "Paczkę „${pkg.title}” podpisał inny klucz niż poprzednio.\n\nPoprzedni: ${SignatureInfo.shortOf(known)}\nTeraz: ${SignatureInfo.shortOf(fingerprint)}\n\nImportuj tylko, jeśli organizator potwierdził zmianę klucza.",
+                "Importuj mimo to"
+            )
+            if (!ok) {
+                file.delete()
+                return
+            }
+        } else if (fingerprint == null && known != null && pkg.signature.state == SignatureState.UNSIGNED) {
+            _state.update { it.copy(busy = null) }
+            val ok = confirm(
+                "Paczka bez podpisu!",
+                "Poprzednie paczki „${pkg.title}” były podpisane kluczem ${SignatureInfo.shortOf(known)}, a ta nie ma podpisu — mogła zostać podmieniona.\n\nImportuj tylko, jeśli organizator potwierdził, że to jego paczka.",
+                "Importuj mimo to"
+            )
+            if (!ok) {
+                file.delete()
+                return
             }
         }
         val existing = _state.value.packages.firstOrNull { it.sha256.equals(sha, ignoreCase = true) && it.archive != null }

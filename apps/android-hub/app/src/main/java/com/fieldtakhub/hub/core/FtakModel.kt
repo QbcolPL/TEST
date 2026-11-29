@@ -12,11 +12,14 @@ enum class PackageKind(val label: String) {
 enum class SignatureState { VERIFIED, UNSIGNED, INVALID }
 
 data class SignatureInfo(val state: SignatureState, val fingerprint: String?, val detail: String) {
+    /** First 16 hex digits in groups of 4 — Builder shows the key the same way (card "Podpis paczek", poster). */
     val shortFingerprint: String
-        get() = fingerprint?.take(16)?.chunked(4)?.joinToString(" ").orEmpty()
+        get() = shortOf(fingerprint)
 
     companion object {
         val UNSIGNED = SignatureInfo(SignatureState.UNSIGNED, null, "Paczka bez podpisu cyfrowego")
+
+        fun shortOf(fingerprint: String?): String = fingerprint?.trim()?.lowercase()?.take(16)?.chunked(4)?.joinToString(" ").orEmpty()
     }
 }
 

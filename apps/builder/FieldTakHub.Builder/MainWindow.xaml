@@ -154,7 +154,7 @@
         <StackPanel x:Name="FactionsHost"/>
       </StackPanel>
 
-      <!-- Prawa kolumna: wiersze statusu i ostatnią paczkę wypełnia PackageStatusView. -->
+      <!-- Prawa kolumna: wiersze statusu i ostatnią paczkę wypełnia PackageStatusView, podpis — PackageSigningView. -->
       <StackPanel Grid.Column="1" Margin="0,14,15,13">
         <Border x:Name="PackageStatusCard" Style="{StaticResource SectionCard}" Padding="14" Margin="0,0,0,12">
           <StackPanel>
@@ -180,6 +180,23 @@
             <TextBlock x:Name="GeneratedFilePathText" Text="—" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             <TextBlock x:Name="GeneratedFileSizeText" Text="" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10"/>
             <Button x:Name="OpenPackagesFolderButton" Content="📂 Otwórz folder paczek" Click="OpenPackagesFolder_Click" Style="{StaticResource IconActionButton}" HorizontalAlignment="Right"/>
+          </StackPanel>
+        </Border>
+
+        <!-- Podpis paczek: odcisk klucza Ed25519 organizatora i kopia klucza. Wypełnia PackageSigningView. -->
+        <Border x:Name="PackageSigningCard" Style="{StaticResource SectionCard}" Padding="14" Margin="0,0,0,12">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <Image Source="Assets/navicons/certs.png" Width="28" Height="28" Margin="0,0,9,0"/>
+              <TextBlock Text="Podpis paczek" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Text="Klucz organizatora" Style="{StaticResource FieldLabel}" Margin="0,11,0,2"/>
+            <TextBlock x:Name="SigningFingerprintText" Tag="DYNAMIC_NO_I18N" Text="…" FontFamily="Consolas" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+            <TextBlock x:Name="SigningStatusText" Tag="DYNAMIC_NO_I18N" Text="" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            <WrapPanel HorizontalAlignment="Right">
+              <Button x:Name="SaveSigningKeyButton" Content="💾 Zapisz kopię klucza" Click="SaveSigningKeyBackup_Click" Style="{StaticResource IconActionButton}" Margin="0,0,6,6"/>
+              <Button x:Name="ReadSigningKeyButton" Content="📥 Wczytaj klucz" Click="ReadSigningKeyBackup_Click" Style="{StaticResource IconActionButton}" Margin="0,0,0,6"/>
+            </WrapPanel>
           </StackPanel>
         </Border>
       </StackPanel>

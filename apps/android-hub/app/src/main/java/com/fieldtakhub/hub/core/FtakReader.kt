@@ -53,7 +53,8 @@ class FtakArchive(file: File) : Closeable {
 /**
  * Turns any Builder output into one [HubPackage]:
  *  - FTAK v2 signed      META-INF/fieldtak.json + checksums + Ed25519 signature, files under payload/
- *  - FTAK v3.0 faction   config.json / manifest.json (schemaVersion "3.0"), opord.json, files at root
+ *  - FTAK v3.0 faction   config.json / manifest.json (schemaVersion "3.0"), opord.json, files at root;
+ *                        since Builder stage 4 signed with the same META-INF files as v2 (older ones: unsigned)
  *  - FTAK v2.4 faction   manifest.json (schemaVersion "2.4"), files under source/
  *  - offline QR JSON     v3.0 config without files
  *  - OPORD only          opord.json from Builder's LAN OPORD link
@@ -74,7 +75,7 @@ object FtakParser {
             val schema = cfg?.str("schemaVersion")?.trim().orEmpty()
             when {
                 cfg != null && (schema.startsWith("3") || cfg.has("RequiredPackages", "activeFaction", "factions")) ->
-                    parseV3(a, cfg, PackageKind.FTAK_V30)
+                    parseV3(a, cfg, PackageKind.FTAK_V30, verify)
                 cfg != null && (schema.startsWith("2.4") || cfg.has("packageId", "faction")) -> parseV24(a, cfg)
                 a.has("opord.json") -> {
                     val opord = Json.parseObjectOrNull(a.text("opord.json"))
@@ -154,7 +155,8 @@ object FtakParser {
         val expires = m.obj("distribution")?.text("expiresUtc")?.takeUnless { Iso.isEffectivelyNever(it) }
         val opordEntry = a.names.firstOrNull { it.substringAfterLast('/').equals("opord.json", true) }
         val opord = opordEntry?.let { Json.parseObjectOrNull(a.text(it)) }?.let { OpordParser.parse(it) }
-        val signature = if (verify) verifyV2(a, m) else SignatureInfo(SignatureState.VERIFIED, null, "Zweryfikowano przy imporcie")
+        val signature = if (verify) verifySignature(a, m.obj("security")?.text("publisherFingerprintSha256").orEmpty())
+            else SignatureInfo(SignatureState.VERIFIED, null, "Zweryfikowano przy imporcie")
         val version = pkg?.text("version").orEmpty()
 
         return HubPackage(
@@ -189,7 +191,13 @@ object FtakParser {
         )
     }
 
-    private fun verifyV2(a: FtakArchive, manifest: JsonObj): SignatureInfo {
+    /**
+     * Publisher signature shared by v2 and v3.0: META-INF/checksums.sha256 lists "<sha256>  <name>" for every file,
+     * META-INF/signature.ed25519 signs that list and META-INF/publisher.pub is the key (both base64).
+     * Every file except the three signature files must be listed and match; [declaredFingerprint] (from the
+     * package's own JSON, may be blank) must match the key.
+     */
+    private fun verifySignature(a: FtakArchive, declaredFingerprint: String): SignatureInfo {
         fun invalid(why: String) = SignatureInfo(SignatureState.INVALID, null, why)
         val checks = a.bytes("META-INF/checksums.sha256") ?: return invalid("Brak listy sum kontrolnych (META-INF/checksums.sha256).")
         val sig = Codec.base64Decode(a.text("META-INF/signature.ed25519"))
@@ -215,16 +223,30 @@ object FtakParser {
             if (actual != hash) return invalid("Zmieniony plik: $name")
         }
         val fingerprint = Hex.encode(Codec.sha256(pub))
-        val declared = manifest.obj("security")?.text("publisherFingerprintSha256").orEmpty()
-        if (declared.isNotBlank() && !declared.equals(fingerprint, ignoreCase = true)) {
+        if (declaredFingerprint.isNotBlank() && !declaredFingerprint.trim().equals(fingerprint, ignoreCase = true)) {
             return invalid("Odcisk klucza wydawcy nie zgadza się z manifestem.")
         }
         return SignatureInfo(SignatureState.VERIFIED, fingerprint, "Podpis Ed25519 i sumy SHA-256 zgodne")
     }
 
+    /**
+     * v3.0: packages from Builder before stage 4 have no signature files — unsigned, as before. A package whose
+     * config announces a publisher key but has no signature files had its signature removed — invalid.
+     */
+    private fun signatureV3(a: FtakArchive?, cfg: JsonObj, verify: Boolean): SignatureInfo {
+        if (a == null) return SignatureInfo.UNSIGNED
+        val declared = cfg.obj("security")?.text("publisherFingerprintSha256").orEmpty()
+        if (SIGNATURE_FILES.none { a.has(it) }) {
+            return if (declared.isBlank()) SignatureInfo.UNSIGNED
+            else SignatureInfo(SignatureState.INVALID, null, "Paczka zapowiada podpis wydawcy, ale nie ma plików podpisu — usunięto je po podpisaniu.")
+        }
+        if (!verify) return SignatureInfo(SignatureState.VERIFIED, null, "Zweryfikowano przy imporcie")
+        return verifySignature(a, declared)
+    }
+
     // ---------------------------------------------------------------- v3.0 faction / offline QR
 
-    private fun parseV3(a: FtakArchive?, cfg: JsonObj, kind: PackageKind): HubPackage {
+    private fun parseV3(a: FtakArchive?, cfg: JsonObj, kind: PackageKind, verify: Boolean = true): HubPackage {
         val factions = cfg.objects("factions")
         val active = cfg.text("activeFaction")
         val fac = factions.firstOrNull { it.text("Name").equals(active, ignoreCase = true) } ?: factions.firstOrNull()
@@ -301,7 +323,7 @@ object FtakParser {
             version = cfg.text("schemaVersion").ifBlank { "3.0" },
             createdUtc = null,
             expiresUtc = expires,
-            signature = SignatureInfo.UNSIGNED,
+            signature = signatureV3(a, cfg, verify),
             server = server,
             enrollmentUri = enroll,
             mesh = mesh,

@@ -101,10 +101,12 @@ Ustawienia, które trafiają do telefonu, i rozdawanie paczek przejęły w etapa
 
 ## Zostało do decyzji
 
-- Grafiki dawnego paska (`Assets/field_tak_soldier.png`, `Assets/field-tak-hub-2.3-icon.png`,
-  `Assets/tak-field-hub-icon-1.9.png`) są w repozytorium i w pliku .exe, ale nic ich nie wyświetla.
-- Starsze dokumenty z czasów 2.x (np. `docs/ARCHITECTURE.md`, `docs/ADMIN_GUIDE.md`, `docs/README_BUILDER_PL.txt`)
-  nadal opisują dawny układ i silnik.
+Rozstrzygnięte w etapie 4 (`BUILDER_GENERATOR_PACZEK_ETAP4.md`):
+
+- Grafiki dawnego paska `Assets/field_tak_soldier.png` i `Assets/tak-field-hub-icon-1.9.png` — usunięte.
+  `Assets/field-tak-hub-2.3-icon.png` zostaje: to logo na wydruku mapy (`TacticalMapGeneratorView.Print.cs`),
+  tu błędnie zaliczone do nieużywanych.
+- Starsze dokumenty z czasów 2.x (np. `docs/ARCHITECTURE.md`, `docs/ADMIN_GUIDE.md`, `docs/README_BUILDER_PL.txt`) — usunięte.
 
 ## Do sprawdzenia po zbudowaniu
 

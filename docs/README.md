@@ -1,25 +1,37 @@
-# Field TAK Hub 2.3.0 Documentation
+# Dokumentacja Field TAK Hub
 
-## Start here
+## Programy
 
-- [Polski — instrukcja użytkownika](README_USER_PL.txt)
-- [English — user guide](README_USER_EN.txt)
-- [Polski — testy 2.3.0](TESTING_2_3_0_PL.md)
-- [English — 2.3.0 test guide](TESTING_2_3_0_EN.md)
+- [Builder dla Windows](../apps/builder/README.md) — moduły, foldery projektu, kod, kompilacja i testy.
+- [Aplikacja Android](../apps/android-hub/README.md) — ekrany, zgodność z Builderem, budowanie, ograniczenia Androida.
+- [Format paczki `.ftak`](FTAK_FORMAT.md) — zawartość paczki strony, `config.json`, podpis organizatora i to,
+  jak telefon go sprawdza.
 
-## Builder
+## Zmiany w Builderze, krok po kroku
 
-- [Polski — Builder](README_BUILDER_PL.txt)
-- [English — Builder](README_BUILDER_EN.txt)
-- [Meshtastic Builder notes](MESHTASTIC_HARDWARE_2_3_0_PL.md)
+Generator paczek `.ftak` (moduł 1):
 
-## Technical
+1. [Etap 1](BUILDER_GENERATOR_PACZEK_ETAP1.md) — paczka zgodna z ekranem, bez atrap.
+2. [Etap 2](BUILDER_GENERATOR_PACZEK_ETAP2.md) — okno „Rozdaj paczkę” i plakat z wybranym kodem.
+3. [Etap 3](BUILDER_GENERATOR_PACZEK_ETAP3.md) — bez ukrytego układu 2.3 i jego silnika.
+4. [Etap 4](BUILDER_GENERATOR_PACZEK_ETAP4.md) — podpis paczek stron i porządki w repozytorium.
 
-- [Architecture](ARCHITECTURE.md)
-- [`.ftak` format](FTAK_FORMAT.md)
-- [Meshtastic](MESHTASTIC.md)
-- [Meshtastic HYBRID](MESHTASTIC_HYBRID.md)
-- [Security model](SECURITY_MODEL.md)
-- [Build](BUILD.md)
-- [Build and signing](BUILD_AND_SIGN.md)
-- [Release 2.3.0](RELEASE_2_3_0.md)
+Generator map:
+
+- [Etap 1](BUILDER_GENERATOR_MAP_ETAP1.md) — praca na mapie.
+- [Etap 2](BUILDER_GENERATOR_MAP_ETAP2.md) — cofanie zmian i jedna lista obiektów.
+- [Etap 3](BUILDER_GENERATOR_MAP_ETAP3.md) — panel w zakładkach i menu „Eksport…”.
+- [Opisy siatki](BUILDER_GENERATOR_MAP_OPISY_SIATKI.md) — opisy przy dowolnych krawędziach.
+- [Geoportal i wydruk](BUILDER_GEOPORTAL_I_WYDRUK.md) — szybszy Geoportal i ramka kartograficzna.
+
+Okno główne:
+
+- [Projekt, skróty i status paczki](BUILDER_GLOWNE_OKNO_ETAP4.md).
+
+## Audyt
+
+- [Audyt kodu Buildera](AUDYT_KODU_BUILDERA.md) — problemy znalezione w kodzie i reguły, które pilnuje
+  `tests/source_gate.py`.
+
+Dokumenty linii 2.x (stary Builder, stara aplikacja Android, specyfikacje 2.4) usunięto w etapie 4 — opisywały program,
+którego już nie ma. Są w historii repozytorium.

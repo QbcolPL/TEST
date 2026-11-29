@@ -1,37 +1,121 @@
-# `.ftak` v2 format
+# Format paczki `.ftak`
 
-A `.ftak` file is a ZIP container with strict paths:
+Paczka `.ftak` to archiwum ZIP. Builder (moduł „Generator paczek”) tworzy jedną paczkę na każdą stronę konfliktu:
+`out\<STRONA>\<WYDARZENIE>_<STRONA>.ftak`. Aplikacja Field TAK Hub na telefonie (`apps/android-hub`) czyta ją z pliku,
+z linku albo z kodu QR i od etapu 4 sprawdza podpis organizatora.
 
-```text
-META-INF/fieldtak.json
-META-INF/checksums.sha256
-META-INF/signature.ed25519
-META-INF/publisher.pub
-payload/...
+Kod: zapis paczki — `CleanFactionPackageEngine.WriteSingleAuditedFactionFtakArchive` (`Services/BuilderUiSimplifier.cs`)
+i `FtakArchiveWriter` (`Services/PackageSigning.cs`); odczyt w telefonie — `FtakParser` (`core/FtakReader.kt`).
+
+## Zawartość paczki strony (v3.0)
+
+Pliki w kolejności zapisu:
+
+| Plik w paczce | Co zawiera |
+|---|---|
+| `config.json` | ustawienia strony — opis niżej |
+| `manifest.json` | to samo co `config.json` |
+| `opord.html` | rozkaz strony do druku i do podglądu w telefonie |
+| `opord.json` | rozkaz strony (dni, kanały, hasła) — z niego telefon buduje zakładkę OPORD |
+| pliki z folderu `source` | z tą samą ścieżką co w `source`, np. `apk/ATAK-CIV-5.6.0.apk`, `maps/teren.mbtiles`, `factions/blufor/strefa.kml` |
+| `META-INF/checksums.sha256`<br>`META-INF/signature.ed25519`<br>`META-INF/publisher.pub` | podpis organizatora — opis niżej |
+
+Z folderu `source` do paczki trafiają tylko pliki `.apk`, `.zip`, `.mbtiles`, `.sqlite`, `.kmz`, `.kml`, `.gpx`, `.p12`,
+`.pref` i `.html` (lista `PackageStatusSpec.PackagedExtensions` — ta sama, którą pokazuje karta „Status paczki”). Poza tym:
+
+- pliki z `source\factions\<strona>\` trafiają tylko do paczki tej strony;
+- strona, która ma własne nakładki `.kmz` / `.gpx`, nie dostaje wspólnych nakładek spoza `maps\` i `datapackage\`;
+- plik o nazwie, która już jest w paczce (np. `opord.html` w głównym folderze `source`), zostaje pominięty —
+  w paczce jest rozkaz z Buildera. Wielkość liter się nie liczy, bo telefon tak samo szuka plików.
+
+## `config.json`
+
+```json
+{
+  "schemaVersion": "3.0",
+  "packageValidityHours": 0,
+  "qrValidityHours": 0,
+  "neverExpires": true,
+  "expiresAt": "2126-11-29T08:00:00.0000000+00:00",
+  "eventName": "Operacja Wilk",
+  "activeFaction": "BLUFOR",
+  "Name": "BLUFOR",
+  "ColorHex": "#2684FF",
+  "ChannelName": "BLUFOR-MESH",
+  "Psk": "<klucz kanału, Base64>",
+  "ChannelUrl": "https://meshtastic.org/e/#…",
+  "LoraRegion": "EU_868",
+  "LoraModemPreset": "SHORT_FAST",
+  "HopLimit": 3,
+  "OtsHost": "192.168.1.20",
+  "EnrollmentUri": "tak://com.atakmap.app/enroll?…",
+  "EmergencyPhone": "+48600100200",
+  "PliProfile": "…",
+  "MeshProfile": "…",
+  "VoiceChannels": [ { "roleName": "Dowodzenie", "bandType": "PMR", "freqMhz": "CH 1 (446.00625)", "toneOrCode": "CTCSS 67.0 Hz" } ],
+  "RequiredPackages": [ { "role": "ATAK-CIV", "packageName": "com.atakmap.app.civ", "displayName": "ATAK-CIV",
+                          "requiredVersion": "5.6.0", "bundledZipPath": "apk/ATAK-CIV-5.6.0.apk", "sha256Short": "…", "fileSizeBytes": 0 } ],
+  "OpordSummary": { "operationNumber": "…", "missionStatement": "…" },
+  "factions": [ { "Name": "BLUFOR", "…": "te same pola strony jeszcze raz" } ],
+  "security": { "hash": "SHA-256", "signature": "Ed25519", "publisherFingerprintSha256": "<64 znaki hex>" }
+}
 ```
 
-## Hash list
+`neverExpires` jest `true`, gdy ważność paczki to 0 h; wtedy `expiresAt` leży 100 lat w przyszłości. Blok `security`
+ma tylko paczka podpisana.
 
-Format:
+Paczka zawiera klucz kanału Meshtastic strony (`Psk`, `ChannelUrl`) — rozdaje się ją tylko graczom tej strony.
 
-```text
-<lowercase sha256 hex><two spaces><zip path>\n
-```
+## Podpis organizatora (od etapu 4)
 
-Entries are sorted by ordinal zip path. The hash list covers:
+Ten sam układ plików co w dawnych paczkach v2, które telefon sprawdzał od początku:
 
-- `META-INF/fieldtak.json`
-- all `payload/**` files
+- **`META-INF/checksums.sha256`** — jedna linia na każdy plik paczki, w kolejności zapisu, UTF-8:
+  `<SHA-256 pliku, 64 znaki hex małymi literami><dwie spacje><nazwa pliku w paczce>\n`.
+  Trzech plików podpisu nie ma na liście.
+- **`META-INF/signature.ed25519`** — podpis Ed25519 (64 bajty, Base64) dokładnych bajtów listy.
+- **`META-INF/publisher.pub`** — klucz publiczny Ed25519 organizatora (32 bajty, Base64).
+- **Odcisk klucza** — SHA-256 klucza publicznego, 64 znaki hex; ten sam jest w `security.publisherFingerprintSha256`.
+  Do porównania „na oko” służy skrót: pierwsze 16 znaków w grupach po 4, np. `2d1f e846 56a8 606c`. Builder pokazuje go
+  na karcie „Podpis paczek”, w oknie „Rozdaj paczkę” i w stopce plakatu, a telefon w szczegółach paczki
+  („Podpis: Zgodny · klucz 2d1f e846 56a8 606c”).
 
-It does not cover the signature or public-key entries.
+### Klucz organizatora w Builderze
 
-## Signature
+- Builder tworzy klucz przy pierwszym budowaniu paczek i trzyma go w `%APPDATA%\FieldTakHub\keys\default.ed25519.dpapi`,
+  zaszyfrowany DPAPI dla bieżącego konta Windows (`SigningKeyService`).
+- **Kopia klucza** (`.fthkey`, przycisk „💾 Zapisz kopię klucza”): JSON z kluczem zaszyfrowanym hasłem
+  (PBKDF2-SHA256, 600 000 rund, AES-256-GCM; hasło co najmniej 10 znaków) i jawnym odciskiem. Przycisk „📥 Wczytaj klucz”
+  przenosi ten klucz na inny komputer albo do Windows po reinstalacji. Wczytanie innego klucza zostawia poprzedni
+  w folderze klucza jako `default.ed25519.dpapi.<data-godzina>.bak`.
+- Gdy klucza nie da się użyć (np. folder klucza skopiowany z innego konta Windows), Builder buduje paczki bez podpisu
+  i bez bloku `security`, a w komunikacie po budowaniu pisze „BEZ PODPISU” z powodem.
 
-- algorithm: Ed25519
-- public key: raw 32-byte key, Base64 in `META-INF/publisher.pub`
-- signature: raw 64-byte signature, Base64 in `META-INF/signature.ed25519`
-- signed bytes: exact UTF-8 bytes of `META-INF/checksums.sha256`
+## Jak telefon sprawdza paczkę
 
-## Manifest
+1. Brak plików podpisu i brak bloku `security` — paczka „BEZ PODPISU” (Builder sprzed etapu 4). Telefon ją importuje.
+2. Są pliki podpisu — telefon sprawdza podpis listy, czy każdy plik paczki jest na liście z tą samą sumą SHA-256
+   i czy odcisk klucza zgadza się z `security`. Wszystko zgodne — paczka „PODPISANA”.
+3. Paczkę odrzuca (nie importuje): podpis niezgodny z listą, zmieniony plik, plik spoza listy, tylko część plików
+   podpisu, blok `security` bez plików podpisu, odcisk inny niż w `security`.
+4. Pierwsza podpisana paczka danego wydarzenia i strony zapamiętuje klucz organizatora. Później paczka tego wydarzenia
+   i strony podpisana innym kluczem wywołuje ostrzeżenie „Inny wydawca paczki!”, a paczka bez podpisu — „Paczka bez
+   podpisu!”. Telefon importuje ją dopiero po potwierdzeniu. Wydarzenie i stronę rozpoznaje po nazwach — po zmianie
+   nazwy wydarzenia albo strony paczka jest dla telefonu nowa.
 
-See `schemas/fieldtak-v2.schema.json`.
+Podpis jest w samej paczce, więc działa tak samo przy każdej drodze do telefonu:
+
+- plik `.ftak` (np. z komunikatora) — w aplikacji „Otwórz plik”;
+- link z chmury w kodzie QR — `fieldtak://provision?packageUrl=<adres>&label=<opis>`;
+- Wi-Fi z komputera organizatora — `http://<IP>:8766/deploy/<losowy token>.ftak`; kod może też zawierać sieć Wi-Fi
+  (`wifiSsid`, `wifiPass`, `wifiSec`).
+
+## Starsze formaty (telefon je czyta, Builder ich już nie tworzy)
+
+- **`.ftak` v2** — `META-INF/fieldtak.json`, pliki w `payload/`, ten sam podpis co wyżej (Builder 2.x).
+  Opis manifestu: `schemas/fieldtak-v2.schema.json`.
+- **`.ftak` v2.4** — `manifest.json` ze `schemaVersion` 2.4 i pliki w `source/`; bez podpisu.
+- **„QR offline”** — `config.json` v3.0 jako JSON w kodzie QR, bez plików; bez podpisu.
+- **`fieldtak://provision?url=`** — deskryptor paczki w sieci lokalnej (Builder 2.x),
+  `schemas/provision-descriptor-v1.schema.json`.
+- **`opord.json`** z linku OPORD Buildera — sam rozkaz.

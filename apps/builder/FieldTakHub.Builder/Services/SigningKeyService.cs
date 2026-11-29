@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -5,6 +6,11 @@ using NSec.Cryptography;
 
 namespace FieldTakHub.Builder.Services;
 
+/// <summary>
+/// Klucz Ed25519 organizatora, którym Builder podpisuje paczki stron (etap 4). Klucz prywatny leży w
+/// %APPDATA%\FieldTakHub\keys zaszyfrowany DPAPI dla bieżącego użytkownika Windows; kopia klucza (.fthkey) jest
+/// szyfrowana hasłem (PBKDF2 + AES-GCM), żeby przenieść ten sam klucz na inny komputer.
+/// </summary>
 public sealed class SigningKeyService
 {
     private static readonly object KeyFileLock = new();
@@ -16,6 +22,29 @@ public sealed class SigningKeyService
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FieldTakHub", "keys");
         Directory.CreateDirectory(dir);
         _keyPath = Path.Combine(dir, "default.ed25519.dpapi");
+    }
+
+    /// <summary>Czy ten komputer ma już klucz (bez tworzenia nowego).</summary>
+    public bool HasKey => File.Exists(_keyPath);
+
+    /// <summary>Folder klucza — tam zostaje też kopia poprzedniego klucza po wczytaniu innego.</summary>
+    public string KeyFolder => Path.GetDirectoryName(_keyPath)!;
+
+    /// <summary>Odcisk klucza zapisany w kopii .fthkey (bez hasła) albo null, gdy to nie jest kopia klucza Field TAK.</summary>
+    public static string? BackupFingerprint(string path)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            if (!root.TryGetProperty("schema", out var schema) || schema.GetString() != "fieldtak.publisher-key-backup") return null;
+            return root.TryGetProperty("fingerprint", out var fp) ? fp.GetString() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     public (byte[] Signature, byte[] PublicKey, string Fingerprint) Sign(ReadOnlySpan<byte> data)
@@ -66,6 +95,9 @@ public sealed class SigningKeyService
         if (root.GetProperty("schema").GetString() != "fieldtak.publisher-key-backup" || root.GetProperty("version").GetInt32() != 1)
             throw new InvalidDataException("FTH-KEY-002: unsupported publisher key backup.");
         var iterations = root.GetProperty("iterations").GetInt32();
+        // Liczba rund z pliku: za mała osłabia hasło, za duża zawiesiłaby Buildera na długie minuty.
+        if (iterations < 100_000 || iterations > 10_000_000)
+            throw new InvalidDataException("FTH-KEY-002: unsupported publisher key backup.");
         var salt = Convert.FromBase64String(root.GetProperty("salt").GetString()!); var nonce = Convert.FromBase64String(root.GetProperty("nonce").GetString()!);
         var tag = Convert.FromBase64String(root.GetProperty("tag").GetString()!); var cipher = Convert.FromBase64String(root.GetProperty("ciphertext").GetString()!);
         var raw = new byte[cipher.Length]; var derived = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, 32);
@@ -79,6 +111,18 @@ public sealed class SigningKeyService
             var protectedBlob = ProtectedData.Protect(raw, null, DataProtectionScope.CurrentUser);
             lock (KeyFileLock)
             {
+                // Inny klucz niż dotychczasowy: poprzedni zostaje w kopii obok (te same zabezpieczenia DPAPI),
+                // żeby pomyłkowe wczytanie nie zgubiło klucza, którym podpisano już rozdane paczki.
+                if (File.Exists(_keyPath))
+                {
+                    string? current = null;
+                    try { current = Fingerprint(); } catch (Exception) { } // nieczytelny klucz też trafia do kopii
+                    if (!fingerprint.Equals(current, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string previous = _keyPath + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".bak";
+                        File.Copy(_keyPath, previous, overwrite: true);
+                    }
+                }
                 File.WriteAllBytes(_keyPath, protectedBlob);
             }
             return fingerprint;

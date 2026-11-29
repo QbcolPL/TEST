@@ -1,19 +1,54 @@
+# Zmiany
 
-## 2.3.0 Builder UI 2.4 FIX10
+## Builder — generator paczek, etap 4: podpis paczek i porządki
+
+- Builder podpisuje każdą paczkę strony kluczem Ed25519 organizatora (te same pliki `META-INF/` co paczki v2);
+  w `config.json` jest odcisk klucza. Gdy klucza nie da się użyć, paczka powstaje bez podpisu, a Builder to zgłasza.
+- Karta „Podpis paczek”: skrót klucza, zapis i wczytanie kopii klucza (`.fthkey`, chroniona hasłem); poprzedni klucz
+  zostaje w kopii przy wczytaniu innego.
+- Skrót klucza w oknie „Rozdaj paczkę”, w stopce plakatu A4 i w komunikacie po budowaniu.
+- Paczka nie ma już dwóch plików o tej samej nazwie (np. `opord.html` z folderu `source`).
+- Aplikacja Android sprawdza podpis paczek v3.0: odrzuca paczkę zmienioną po podpisaniu, ostrzega o innym kluczu
+  i o paczce bez podpisu po paczce podpisanej.
+- Usunięte: dokumenty, skrypty i testy linii 2.x, nieużywane grafiki, zbędne pliki w katalogu głównym.
+  Nowe: `docs/FTAK_FORMAT.md`, `docs/README.md`, `README.md`, `SECURITY.md`.
+- Opis: `docs/BUILDER_GENERATOR_PACZEK_ETAP4.md`.
+
+## Builder — wcześniejsze etapy
+
+- Generator paczek, etap 3 — okno bez ukrytego układu i silnika Buildera 2.3 (`docs/BUILDER_GENERATOR_PACZEK_ETAP3.md`).
+- Generator paczek, etap 2 — okno „Rozdaj paczkę” i plakat z wybranym kodem (`docs/BUILDER_GENERATOR_PACZEK_ETAP2.md`).
+- Generator paczek, etap 1 — paczka zgodna z ekranem, bez atrap (`docs/BUILDER_GENERATOR_PACZEK_ETAP1.md`).
+- Okno główne — projekt, skróty i prawdziwy status paczki (`docs/BUILDER_GLOWNE_OKNO_ETAP4.md`).
+- Generator map — praca na mapie, cofanie zmian, panel w zakładkach, opisy siatki, szybszy Geoportal i wydruk z ramką
+  (`docs/BUILDER_GENERATOR_MAP_*.md`, `docs/BUILDER_GEOPORTAL_I_WYDRUK.md`).
+
+## Aplikacja Android (`apps/android-hub`) 1.0.0
+
+- Nowa aplikacja telefonu gracza w miejsce makiety z `apps/mobile`: skaner kodów i plików `.ftak`, menedżer paczek,
+  OPORD i ściąga (`apps/android-hub/README.md`).
+
+---
+
+# Archiwum: linia 2.3.0
+
+Wpisy dawnego Buildera 2.3 i dawnej aplikacji Android — tych programów nie ma już w repozytorium.
+
+### 2.3.0 Builder UI 2.4 FIX10
 - Unified Section 2 header typography and foreground color with the rest of the tactical UI.
 - Localized Advanced Mode application settings panel in PL and EN.
 - Removed hard-coded Polish settings text from the visual layer so language switching updates the section correctly.
 - Added an explicit SectionHeaderButton style to prevent native WPF blue/default button rendering from changing font and text color.
 
 
-## 2.3.0 Builder UI 2.4 FIX7
+### 2.3.0 Builder UI 2.4 FIX7
 
 - Advanced Mode uses a compact two-column layout sized to the visible application viewport.
 - Main application canvas binds to `ScrollViewer.ViewportWidth` so Full HD fits the screen width without forced horizontal expansion.
 - Advanced Server/ATAK controls are now the live controls used by the existing 2.3 engine; duplicate hidden controls were removed.
 - Added a dedicated `BUILDER ADVANCED COMPACT FHD CONTRACT` test.
 
-### 2.3.0 Builder UI 2.4 FIX6
+#### 2.3.0 Builder UI 2.4 FIX6
 - Usunięto przycinanie kart w sekcji zawartości paczki przez przejście na auto-sizing.
 - Dodano rozwijanie sekcji **Zawartość paczki** i **Dodatkowe opcje**.
 - Zastąpiono lewy dolny artwork dokładnym dostarczonym obrazem z operatorem terenowym.
@@ -21,7 +56,7 @@
 - Zachowano wspólny pionowy i poziomy scroll całej aplikacji.
 
 
-## 2.3.0 — UI 2.4 FHD navigation / scrolling update
+### 2.3.0 — UI 2.4 FHD navigation / scrolling update
 
 - Functional left navigation with full-page scroll positioning.
 - Full application vertical + horizontal scrolling instead of nested advanced-mode scrolling.
@@ -30,26 +65,24 @@
 - Dedicated Advanced Settings section with PL/EN quick actions.
 - Updated UI 2.4 contract tests.
 
-# Changelog
+### 2.3.0 — Simple Mode optional steps
 
-## 2.3.0 — Simple Mode optional steps
-
-### Android
+#### Android
 - added explicit skip controls for optional Meshtastic, enrollment, Data Package and radio-configuration steps in Simple Mode;
 - skipped optional actions are recorded as `SKIPPED` and do not appear as deployment failures;
 - required ATAK, plugin, package-integrity and publisher-trust steps remain non-skippable;
 - skipped Meshtastic does not block the Simple Mode readiness flow.
 
 
-## 2.3.0 — Meshtastic role mapping fix
+### 2.3.0 — Meshtastic role mapping fix
 
 - `FIELD NODE` in Builder is now mapped to native Meshtastic `TAK` role in generated project/package profiles.
 - Existing projects using legacy `field_node` remain readable and are migrated to `tak` on load.
 - Gateway behavior remains unchanged.
 
-## 2.3.0 — Test release
+### 2.3.0 — Test release
 
-### Android
+#### Android
 
 - Simplified Simple Mode for field users.
 - Added structured Advanced Mode with clear OpenTAKServer sections for **User Enrollment** and **Data Packages**.
@@ -63,22 +96,71 @@
 - Added bilingual author-support panel with BuyCoffee QR and link.
 - Maintained Polish / English resource parity.
 
-### Meshtastic
+#### Meshtastic
 
 - HYBRID deployment remains hardware-neutral.
 - `channel.url` and optional `profile.json` remain supported.
 - Gateway metadata is kept separate from radio I/O and secrets.
 - BLE/USB and radio communication remain owned by the Meshtastic/ATAK layer.
 
-### Windows Builder
+#### Windows Builder
 
 - Project folder automation retained.
 - `.ftak` schema v2 retained.
 - Enrollment, Data Package and Meshtastic packaging retained.
 - Package validity and QR validity settings retained.
 
-### CI / validation
+#### CI / validation
 
 - Source Gate and static contract suite included in the repository.
 - Android, Windows Builder and release GitHub Actions workflows retained.
 - Release artifacts are generated by CI rather than committed to Git.
+
+## Builder 2.3.0 / UI 2.4 — FIX9
+
+- Improved readability of the Advanced Meshtastic form.
+- Added high-contrast labels and checkbox styling for PLI / GeoChat / OTS Relay / File Transfer.
+- Added clearer optional-field wording for Meshtastic channel URL and OpenTAK enrollment URI.
+- Removed prefilled default Meshtastic channel URL and enrollment URI from the UI.
+- Added "available soon" wording for ATAK Profiles/Settings.
+- Added "available soon" wording for TAK Server certificate generation.
+- Improved left navigation wrapping for the ATAK and Certificate descriptions.
+- Added regression contract: `BUILDER UX DEFAULTS CONTRACT`.
+
+## Field TAK Hub 2.3.0 Builder FIX8
+
+### Build fixes
+- Removed obsolete navigation field references (`NavServerNameBox`, `NavHostBox`, `NavCotBox`, `NavApiBox`, `NavWebBox`, `NavAtakMinBox`, `NavAtakMaxBox`).
+- Left navigation now targets the canonical Advanced Mode controls directly.
+- Fixed XAML event handler names for server.txt actions:
+  - `LoadServer_Click` -> `LoadServerTxt_Click`
+  - `SaveServer_Click` -> `SaveServerTxt_Click`
+
+### Validation
+- BUILDER ADVANCED COMPACT FHD CONTRACT: PASS
+- BUILDER FULL-APP SCROLL CONTRACT: PASS
+- BUILDER UI 2.4 FIX6 CONTRACT: PASS
+- FULL STATIC GATE: PASS
+
+## Field TAK Hub Android 2.3.5 — Deployment 2.0 (development)
+
+### Cel
+
+Development release focused on the original one-QR deployment workflow: **SCAN → VERIFY → CHECK → DEPLOY → VERIFY**.
+
+### Changes
+
+- Added explicit `DeploymentPlan` and per-component deployment states.
+- Added automatic Meshtastic channel hand-off after Meshtastic app readiness.
+- Deployment resumes after returning from Android package installer, ATAK, or Meshtastic.
+- Optional ATAK data/map package is no longer treated as a hard blocker.
+- OpenTAK enrollment is tracked as a deployment step instead of a separate manual workflow.
+- Final completion is gated by required deployment tasks and OTS network verification.
+- Added Deployment 2.0 checklist to the Simple status screen.
+- Version: Android 2.3.5 / versionCode 23005 / development channel.
+
+### Platform limitations kept explicit
+
+- Android package installation may require system confirmation and `REQUEST_INSTALL_PACKAGES`; the app cannot silently bypass Android installer controls.
+- ATAK enrollment and Mission Package are handed to ATAK; stock Android does not expose authenticated ATAK state to Field TAK Hub.
+- Meshtastic channel configuration is handed to the official Meshtastic app; Field TAK Hub does not directly control the radio.

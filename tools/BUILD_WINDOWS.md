@@ -1,4 +1,4 @@
-# Windows Builder 2.3.0 — local build
+# Windows Builder — local build
 
 ## Requirements
 
@@ -50,19 +50,7 @@ Output:
 artifacts\windows\FieldTakHub.Builder\FieldTakHub.Builder.exe
 ```
 
-## Meshtastic role mapping
+When `dotnet publish` fails, `tools\BUILD_WINDOWS_BUILDER_LOCAL_DIAGNOSTIC.cmd` writes the full restore, build and
+publish logs to `artifacts\windows\logs\`.
 
-The Builder keeps the user-facing label:
-
-```text
-FIELD NODE
-```
-
-but writes the native Meshtastic role:
-
-```text
-tak
-```
-
-Legacy `field_node` is accepted when loading old projects and is normalized to `tak`.
-`gateway` remains a separate role.
+The usual way to build is GitHub Actions: `FTH_BUILD_ALL_IN_ONE.bat` in the repository root.

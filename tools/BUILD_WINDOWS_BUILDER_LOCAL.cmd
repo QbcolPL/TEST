@@ -85,10 +85,6 @@ echo.
 echo EXE:
 echo   %ROOT%%OUT%\FieldTakHub.Builder.exe
 echo.
-echo FIELD NODE mapping:
-echo   Field TAK Hub role : FIELD NODE
-echo   Meshtastic role   : TAK
-echo.
 start "" explorer.exe "%ROOT%%OUT%"
 echo Gotowe.
 pause
@@ -101,7 +97,7 @@ echo BUILD FAILED - NIE ZNALEZIONO REPOZYTORIUM
  echo ============================================================
 echo.
 echo Umiesc ten skrypt w:
-echo   repo\tools\BUILD_WINDOWS_BUILDER_LOCAL_v3.cmd
+echo   repo\tools\BUILD_WINDOWS_BUILDER_LOCAL.cmd
  echo albo w katalogu glownym repozytorium.
 echo.
 goto :FAIL

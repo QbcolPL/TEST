@@ -5,7 +5,7 @@ namespace FieldTakHub.Builder;
 
 /// <summary>
 /// Okno główne: ekran generatora paczek z MainWindow.xaml (nagłówek, wydarzenie, miejsce na strony konfliktu,
-/// status i ostatnie paczki). Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
+/// status, ostatnie paczki i podpis paczek). Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
 /// <see cref="TacticalConfigPanel.AttachToMainWindow"/>; paczki buduje CleanFactionPackageEngine.
 /// </summary>
 public partial class MainWindow : Window
@@ -14,7 +14,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ConfigureResponsiveWindow();
-        Loaded += (_, __) => TacticalConfigPanel.AttachToMainWindow(this);
+        Loaded += (_, __) =>
+        {
+            TacticalConfigPanel.AttachToMainWindow(this);
+            _ = PackageSigningView.RefreshAsync(this);
+        };
     }
 
     private void ConfigureResponsiveWindow()
@@ -39,4 +43,8 @@ public partial class MainWindow : Window
 
     // Karta „Ostatnie paczki .ftak”: folder ostatniej paczki (bez paczek — out\ obok folderu source).
     private void OpenPackagesFolder_Click(object sender, RoutedEventArgs e) => PackageStatusView.OpenPackagesFolder(this);
+
+    // Karta „Podpis paczek”: kopia klucza podpisu (plik .fthkey chroniony hasłem) i wczytanie klucza z innego komputera.
+    private void SaveSigningKeyBackup_Click(object sender, RoutedEventArgs e) => PackageSigningView.SaveBackup(this);
+    private void ReadSigningKeyBackup_Click(object sender, RoutedEventArgs e) => PackageSigningView.ReadBackup(this);
 }

@@ -1,151 +1,65 @@
-# Field TAK Hub 2.3.0
+# Field TAK Hub
 
 > **Organizator przygotowuje. Uczestnik skanuje. Field TAK Hub robi resztę.**
 
-Field TAK Hub to lekkie narzędzie do przygotowania i diagnostyki telefonu używanego z **ATAK, OpenTAKServer i Meshtastic**. Projekt łączy przygotowanie telefonu, import podpisanych paczek `.ftak`, obsługę kodów QR, diagnostykę oraz przekazanie konfiguracji Meshtastic w jeden prosty workflow.
+Field TAK Hub przygotowuje telefony graczy do gry z ATAK, OpenTAK Server i Meshtastic. Organizator w Builderze
+na Windows ustawia strony konfliktu i buduje dla każdej podpisaną paczkę `.ftak`; gracz skanuje kod z plakatu
+albo otwiera plik w aplikacji na telefonie, a ta instaluje aplikacje z paczki i ustawia ATAK oraz Meshtastic.
 
-## Co zawiera projekt
+## Części
 
-- **Field TAK Hub Android 2.3.0** — aplikacja dla uczestnika i administratora.
-- **Field TAK Hub Builder 2.3.0** — Windows Builder do przygotowywania paczek `.ftak`.
-- **`.ftak` schema v2** — podpisane paczki wdrożeniowe.
-- **Simple Mode / Advanced Mode** — prosty interfejs dla uczestnika i pełny interfejs dla administratora.
-- **QR workflows** — provisioning telefonu, enrollment użytkownika oraz import Data Package.
-- **Meshtastic HYBRID** — konfiguracja kanału/profilu i diagnostyka bez zastępowania oficjalnej warstwy radiowej Meshtastic.
-- **Smart Diagnosis / Recovery** — sprawdzenie stanu telefonu i podstawowa naprawa procesu wdrożenia.
-- **Dwujęzyczny interfejs** — Polski / English.
-- **GitHub Actions CI** — kontrola źródeł, testy kontraktowe, Android i Windows Builder.
+| Część | Folder | Dla kogo i co robi |
+|---|---|---|
+| Builder | [`apps/builder`](apps/builder/README.md) | organizator: strony konfliktu i ich paczki `.ftak` (podpisane kluczem organizatora), mapa taktyczna 1:1, rozkaz OPORD, programator płytek Meshtastic; rozdawanie paczek przez Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 |
+| Field TAK Hub na Androida | [`apps/android-hub`](apps/android-hub/README.md) | gracz: skan kodu albo plik `.ftak`, sprawdzenie podpisu, instalacja aplikacji z paczki, ustawienia ATAK i Meshtastic, rozkaz OPORD i ściąga |
+| stara makieta | `apps/mobile` | poprzednia aplikacja-makieta, zastąpiona przez `apps/android-hub` |
 
-## Najważniejsza zasada architektury
+Format paczki i podpisu: [`docs/FTAK_FORMAT.md`](docs/FTAK_FORMAT.md). Cała dokumentacja: [`docs/README.md`](docs/README.md).
 
-Field TAK Hub **nie jest sterownikiem konkretnego radia**. Warstwa BLE/USB i rzeczywista komunikacja z radiem pozostają po stronie Meshtastic i odpowiedniego pluginu ATAK/Meshtastic. Dzięki temu projekt nie jest związany wyłącznie z jednym urządzeniem.
+## Budowanie
 
-Przykładowa topologia:
+Zwykle przez GitHub Actions: **`FTH_BUILD_ALL_IN_ONE.bat`** w katalogu głównym nakłada poprawki z paczki (folder
+`_fth_patch`, jeśli jest), robi commit i push (nigdy `--force`), czeka na kompilację Buildera (`windows-builder.yml`)
+i aplikacji Android (`android-hub-build.yml`) i pobiera gotowe pliki. `FTH_BUILD_ALL_IN_ONE.bat help` pokazuje
+wszystkie warianty.
+
+Lokalnie:
+
+- Builder — `BUILD_WINDOWS_BUILDER.cmd` (wymaga .NET 10 SDK; szczegóły w [`tools/BUILD_WINDOWS.md`](tools/BUILD_WINDOWS.md)),
+- Android — `./gradlew assembleDebug` w `apps/android-hub` (JDK 17, Android SDK 36).
+
+Testy:
 
 ```text
-Telefon
-  ├── ATAK
-  ├── Meshtastic / plugin
-  │      |
-  │      v
-  │    Radio Meshtastic
-  │      |
-  │     LoRa
-  │      v
-  │   Gateway (np. Heltec V3)
-  │      |
-  │   MQTT/TLS
-  v      v
-OpenTAKServer
-  |
- CoT
-  v
-ATAK
+python tests/full_static_gate.py
+dotnet test apps/builder/FieldTakHub.Builder.Tests/FieldTakHub.Builder.Tests.csproj -c Release
+cd apps/android-hub && ./gradlew testDebugUnitTest
 ```
-
-Architektura obsługuje m.in. T-Beam, T-Beam Supreme, Heltec, SenseCAP MeshTracker X1, Seeed/XIAO, RAK i inne kompatybilne urządzenia Meshtastic.
-
-## Simple Mode
-
-Simple Mode jest przeznaczony dla użytkownika terenowego. Pokazuje przede wszystkim:
-
-- przygotowanie telefonu,
-- import `.ftak`,
-- kontrolę stanu,
-- konfigurację radia, gdy paczka zawiera właściwą konfigurację,
-- automatyczne przejście do trybu zaawansowanego tylko wtedy, gdy jest potrzebne.
-
-## Advanced Mode
-
-Advanced Mode jest przeznaczony dla administratora i testera. Zawiera osobne sekcje dla:
-
-- przygotowania telefonu,
-- OpenTAKServer — **Enrollment** i **Data Packages**, 
-- Meshtastic,
-- diagnostyki i historii.
-
-## Nawigacja Android
-
-Wewnątrz aplikacji przycisk systemowy **Wstecz** wraca do poprzedniego ekranu. Na ekranie głównym pojedyncze naciśnięcie nie zamyka aplikacji; drugie szybkie naciśnięcie w ciągu 2 sekund przenosi ją do tła.
-
-## Wsparcie projektu
-
-W aplikacji dostępny jest nienachalny panel wsparcia autora z kodem QR i linkiem do BuyCoffee:
-
-`https://buycoffee.to/qbcol`
-
-## Dokumentacja
-
-### Użytkownik
-
-- [PL — instrukcja użytkownika](docs/README_USER_PL.txt)
-- [EN — user guide](docs/README_USER_EN.txt)
-- [PL — instrukcja testów 2.3.0](docs/TESTING_2_3_0_PL.md)
-- [EN — 2.3.0 test guide](docs/TESTING_2_3_0_EN.md)
-
-### Builder
-
-Builder 2.3.0 używa interfejsu **UI 2.4 Preview** oraz szybkiego przełącznika języka **PL / EN** w prawym górnym rogu. Szczegóły: `apps/builder/README.md`.
-
-- [PL — instrukcja Buildera](docs/README_BUILDER_PL.txt)
-- [EN — Builder guide](docs/README_BUILDER_EN.txt)
-- [PL — przygotowanie paczki Meshtastic](docs/MESHTASTIC_HARDWARE_2_3_0_PL.md)
-
-### Techniczna
-
-- [Architektura](docs/ARCHITECTURE.md)
-- [Format `.ftak`](docs/FTAK_FORMAT.md)
-- [Meshtastic](docs/MESHTASTIC.md)
-- [Meshtastic HYBRID](docs/MESHTASTIC_HYBRID.md)
-- [Model bezpieczeństwa](docs/SECURITY_MODEL.md)
-- [Build](docs/BUILD.md)
-- [Build i podpisywanie](docs/BUILD_AND_SIGN.md)
-- [Release 2.3.0](docs/RELEASE_2_3_0.md)
 
 ## Struktura repozytorium
 
 ```text
-apps/
-  android/                  Android Hub
-  builder/                  Windows Builder + testy
-
-.github/workflows/          CI/CD
-
-docs/                       Dokumentacja PL/EN
-
-examples/                   Minimalny przykład projektu Buildera
-
-schemas/                    Schematy JSON
-
-scripts/                    Skrypty pomocnicze
-
-tests/                      Kontrakty i bramy źródłowe
-
-tools/                      Instrukcje i helpery builda
+apps/builder/        Builder (WPF, .NET 10) i jego testy
+apps/android-hub/    aplikacja Android (Kotlin, Compose) i jej testy
+apps/mobile/         stara makieta aplikacji
+docs/                dokumentacja: format .ftak, zmiany w Builderze etap po etapie, audyt kodu
+schemas/             schematy JSON starszych formatów, które telefon nadal czyta
+scripts/             skrypty pomocnicze (Builder, bramka źródeł, manifest wydania)
+tests/               bramka źródeł (CI uruchamia ją przed kompilacją) i kontrakt okna Buildera
+tools/               lokalna kompilacja Buildera
+.github/workflows/   GitHub Actions
 ```
 
-Repozytorium **nie zawiera gotowych APK/EXE ani prywatnych danych wdrożeniowych**. Artefakty są tworzone przez GitHub Actions.
+Repozytorium nie zawiera gotowych plików APK ani EXE — tworzy je GitHub Actions.
 
 ## Bezpieczeństwo
 
-Nie publikuj w repozytorium:
-
-- haseł MQTT,
-- prywatnych kluczy TLS,
-- prywatnych kluczy Publishera,
-- stałych tokenów produkcyjnych,
-- prywatnych Channel URL Meshtastic,
-- enrollment URI zawierających sekrety.
-
-## Licencja
-
-Sprawdź plik [LICENSE](LICENSE).
+Paczka strony zawiera klucz kanału Meshtastic tej strony — rozdawaj ją tylko jej graczom. Klucz, którym Builder
+podpisuje paczki, i jego kopię opisuje [`SECURITY.md`](SECURITY.md). Do repozytorium nie trafiają hasła, prywatne
+klucze, certyfikaty `.p12` z prawdziwymi danymi ani linki rejestracji z tokenami.
 
 ## Autor
 
-**Jakub /Qbcol/ Baron**
+**Jakub /Qbcol/ Baron** · wsparcie autora: https://buycoffee.to/qbcol
 
-## Języki
-
-- [README PL](README_PL.md)
-- [README EN](README_EN.md)
+Licencja: [MIT](LICENSE).

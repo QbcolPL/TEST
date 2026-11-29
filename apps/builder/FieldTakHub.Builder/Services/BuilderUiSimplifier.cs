@@ -131,9 +131,15 @@ namespace FieldTakHub.Builder.Services
                 CleanFactionProfileModel lastBuiltFaction = null;
                 int totalIncludedFiles = 0;
                 int totalScannedApks = 0;
+                string signedFingerprint = null;
+                string signingProblem = null;
 
                 await Task.Run(() =>
                 {
+                    // Klucz organizatora do podpisu paczek (etap 4). Bez klucza paczki powstają jak dawniej — bez podpisu.
+                    PackageSigner signer = PackageSigner.TryCreate(out string signerProblem);
+                    if (signer == null) signingProblem = signerProblem;
+
                     foreach (var fac in targetFactions)
                     {
                         string safeEv = TacticalConfigPanel.SanitizeFileName(eventName);
@@ -158,31 +164,47 @@ namespace FieldTakHub.Builder.Services
                         File.WriteAllText(Path.Combine(factionOutDir, "OPORD_" + safeFac + ".html"), opordHtml, Encoding.UTF8);
                         File.WriteAllText(Path.Combine(factionOutDir, "opord_" + safeFac.ToLowerInvariant() + ".json"), opordJson, Encoding.UTF8);
 
-                        var buildRes = WriteSingleAuditedFactionFtakArchive(ftakPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson);
+                        var buildRes = WriteSingleAuditedFactionFtakArchive(ftakPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer);
                         ServedFtakPathsByFaction[fac.Name] = ftakPath;
                         lastBuiltFtakPath = ftakPath;
                         lastBuiltFactionFolder = factionOutDir;
                         lastBuiltFaction = fac;
                         totalIncludedFiles += buildRes.AssetsCount;
                         totalScannedApks = buildRes.ApkRequirementsCount;
+                        if (buildRes.Fingerprint != null) signedFingerprint = buildRes.Fingerprint;
+                        if (!string.IsNullOrEmpty(buildRes.SignProblem)) signingProblem ??= buildRes.SignProblem;
                     }
                 });
 
                 // Serwer Wi-Fi (jeśli działa) wydaje od razu nowe paczki — także po zmianie nazwy strony.
                 SyncLanTokens();
                 RegisterExistingPackages(win);
+                _ = PackageSigningView.RefreshAsync(win);
 
                 if (lastBuiltFaction != null)
                 {
                     string otsLabel = string.IsNullOrWhiteSpace(lastBuiltFaction.OtsHost) ? "Off-Grid Mesh" : lastBuiltFaction.OtsHost;
+                    string signLabel = signedFingerprint != null && signingProblem == null
+                        ? BuilderI18n.T("Podpis: klucz ", "Signature: key ") + Shell.PackageSignatureSpec.ShortFingerprint(signedFingerprint)
+                        : BuilderI18n.T("BEZ PODPISU", "UNSIGNED");
                     string msg = BuilderI18n.T(
                         "✓ Zbudowano: out\\" + TacticalConfigPanel.SanitizeFileName(lastBuiltFaction.Name).ToUpperInvariant() + "\\" + Path.GetFileName(lastBuiltFtakPath) +
                         "  |  OTS: " + otsLabel + "  |  Kanały radiowe: " + lastBuiltFaction.VoiceChannels.Count +
                         "  |  Zasoby (Mapy/OPORD/DataPkg): " + totalIncludedFiles + "  |  Profil wersji APK: " + totalScannedApks,
                         "✓ Built: out\\" + TacticalConfigPanel.SanitizeFileName(lastBuiltFaction.Name).ToUpperInvariant() + "\\" + Path.GetFileName(lastBuiltFtakPath) +
                         "  |  OTS: " + otsLabel + "  |  Voice channels: " + lastBuiltFaction.VoiceChannels.Count +
-                        "  |  Assets (Maps/OPORD/DataPkg): " + totalIncludedFiles + "  |  APK version profiles: " + totalScannedApks);
+                        "  |  Assets (Maps/OPORD/DataPkg): " + totalIncludedFiles + "  |  APK version profiles: " + totalScannedApks)
+                        + "  |  " + signLabel;
                     onStatusUpdated?.Invoke(msg);
+                }
+
+                if (signingProblem != null && lastBuiltFaction != null)
+                {
+                    // Paczki da się rozdać i bez podpisu (telefon pokaże „BEZ PODPISU”), ale organizator musi o tym wiedzieć.
+                    MessageBox.Show(win,
+                        BuilderI18n.T("Paczki zbudowano BEZ PODPISU — telefon pokaże przy nich „BEZ PODPISU”.\n\nPowód: ",
+                                      "The packages were built WITHOUT A SIGNATURE — the phone will mark them “UNSIGNED”.\n\nReason: ") + signingProblem,
+                        "Field TAK Hub Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
 
                 if (openDistributionAfter && lastBuiltFaction != null)
@@ -386,14 +408,34 @@ namespace FieldTakHub.Builder.Services
             }
         }
 
-        private static (int AssetsCount, int ApkRequirementsCount) WriteSingleAuditedFactionFtakArchive(
+        /// <param name="signer">Klucz organizatora; null — paczka bez podpisu (jak przed etapem 4).</param>
+        private static FactionArchiveResult WriteSingleAuditedFactionFtakArchive(
             string ftakZipPath,
             string eventName,
             CleanFactionProfileModel fac,
             string sourceDir,
             OpordParagraphModel opordModel,
             string opordHtml,
-            string opordJson)
+            string opordJson,
+            PackageSigner signer)
+        {
+            var result = WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer);
+            if (signer == null || result.SignProblem == null) return result;
+
+            // Podpis się nie udał: paczka nie może zapowiadać w config.json klucza, którego podpisu w niej nie ma
+            // (telefon uznałby ją za podrobioną). Zapisz ją jeszcze raz — bez podpisu i bez bloku „security”.
+            return WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, null) with { SignProblem = result.SignProblem };
+        }
+
+        private static FactionArchiveResult WriteFactionArchive(
+            string ftakZipPath,
+            string eventName,
+            CleanFactionProfileModel fac,
+            string sourceDir,
+            OpordParagraphModel opordModel,
+            string opordHtml,
+            string opordJson,
+            PackageSigner signer)
         {
             if (File.Exists(ftakZipPath)) File.Delete(ftakZipPath);
 
@@ -495,6 +537,16 @@ namespace FieldTakHub.Builder.Services
                 ["OpordSummary"] = opordSummaryNode,
                 ["factions"] = new JsonArray { MakeFactionNode() }
             };
+            if (signer != null)
+            {
+                // Odcisk klucza także w treści paczki (jak w .ftak v2) — telefon sprawdza, że zgadza się z META-INF/publisher.pub.
+                rootJson["security"] = new JsonObject
+                {
+                    ["hash"] = "SHA-256",
+                    ["signature"] = "Ed25519",
+                    ["publisherFingerprintSha256"] = signer.Fingerprint
+                };
+            }
 
             string jsonFormatted = rootJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             byte[] jsonBytes = Encoding.UTF8.GetBytes(jsonFormatted);
@@ -508,23 +560,16 @@ namespace FieldTakHub.Builder.Services
 
             using var fs = new FileStream(ftakZipPath, FileMode.CreateNew, FileAccess.Write);
             using var zip = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8);
+            // Każdy plik przechodzi przez writer: suma SHA-256 do listy podpisu i jedna nazwa = jeden plik w paczce.
+            var writer = new FtakArchiveWriter(zip);
 
             // 1. Zapisz config.json oraz manifest.json
             foreach (string metaName in new[] { "config.json", "manifest.json" })
-            {
-                var e = zip.CreateEntry(metaName, CompressionLevel.Optimal);
-                using var s = e.Open();
-                s.Write(jsonBytes, 0, jsonBytes.Length);
-            }
+                writer.Add(metaName, jsonBytes, CompressionLevel.Optimal);
 
             // 2. Zapisz bezpośrednio w głównym katalogu paczki .ftak pełny rozkaz OPORD (HTML oraz JSON) dla aplikacji Android
-            byte[] opordHtmlBytes = Encoding.UTF8.GetBytes(opordHtml);
-            var opordHtmlEntry = zip.CreateEntry("opord.html", CompressionLevel.Optimal);
-            using (var s = opordHtmlEntry.Open()) { s.Write(opordHtmlBytes, 0, opordHtmlBytes.Length); }
-
-            byte[] opordJsonBytes = Encoding.UTF8.GetBytes(opordJson);
-            var opordJsonEntry = zip.CreateEntry("opord.json", CompressionLevel.Optimal);
-            using (var s = opordJsonEntry.Open()) { s.Write(opordJsonBytes, 0, opordJsonBytes.Length); }
+            writer.Add("opord.html", Encoding.UTF8.GetBytes(opordHtml), CompressionLevel.Optimal);
+            writer.Add("opord.json", Encoding.UTF8.GetBytes(opordJson), CompressionLevel.Optimal);
             includedAssetsCount += 2;
 
             // 3. Spakuj pliki ze wspólnego folderu source/ (apk, plugins, datapackage, maps, certs) oraz dedykowanego source/factions/<strona>/
@@ -553,21 +598,33 @@ namespace FieldTakHub.Builder.Services
                             continue;
                     }
 
+                    // Ta sama nazwa już jest w paczce (np. opord.html w folderze source) — zostaje plik Buildera.
+                    if (!writer.CanAdd(relPath)) continue;
+
                     // Dla plików binarnych (.apk, .zip, .kmz) użyj FastCompression
                     var compLevel = (ext == ".apk" || ext == ".zip" || ext == ".kmz")
                         ? CompressionLevel.Fastest
                         : CompressionLevel.Optimal;
 
-                    var fileEntry = zip.CreateEntry(relPath, compLevel);
-                    using var entryStream = fileEntry.Open();
                     using var srcStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    srcStream.CopyTo(entryStream);
-                    includedAssetsCount++;
+                    if (writer.Add(relPath, srcStream, compLevel)) includedAssetsCount++;
                 }
             }
 
-            return (includedAssetsCount, apkReqs.Count);
+            // 4. Podpis (etap 4): lista sum wszystkich plików, podpis Ed25519 i klucz publiczny organizatora.
+            string fingerprint = null;
+            string signProblem = null;
+            if (signer != null)
+            {
+                try { fingerprint = writer.WriteSignature(signer.Sign); }
+                catch (Exception ex) { signProblem = ex.Message; }
+            }
+
+            return new FactionArchiveResult(includedAssetsCount, apkReqs.Count, fingerprint, signProblem);
         }
+
+        /// <summary>Wynik zapisu paczki strony. Fingerprint null — paczka bez podpisu (SignProblem mówi dlaczego, jeśli był błąd).</summary>
+        private sealed record FactionArchiveResult(int AssetsCount, int ApkRequirementsCount, string Fingerprint, string SignProblem);
 
         // =========================================================================
         // 3. KODER BINARNY MESHTASTIC PROTOBUF (CHANNELSET -> DEEP LINK URL)

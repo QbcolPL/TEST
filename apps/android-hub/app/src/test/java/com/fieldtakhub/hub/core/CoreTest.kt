@@ -320,6 +320,74 @@ class CoreTest {
     }
 
     @Test
+    fun v30SignedPackageVerifies() {
+        // Builder from stage 4: the same META-INF signature files as v2, files listed in the order they were written.
+        val kp = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val pub = rawEd25519Public(kp.public.encoded)
+        val fp = hex(MessageDigest.getInstance("SHA-256").digest(pub))
+        fun config(declared: String?): ByteArray {
+            val security = if (declared == null) "" else
+                ", \"security\": { \"hash\": \"SHA-256\", \"signature\": \"Ed25519\", \"publisherFingerprintSha256\": \"$declared\" }"
+            return ("{ \"schemaVersion\": \"3.0\", \"neverExpires\": true, \"eventName\": \"Operacja Wilk\", \"activeFaction\": \"BLUFOR\"," +
+                " \"Name\": \"BLUFOR\", \"ChannelName\": \"BLUFOR-MESH\", \"OtsHost\": \"192.168.1.20\"," +
+                " \"factions\": [ { \"Name\": \"BLUFOR\" } ]$security }").toByteArray()
+        }
+        fun files(declared: String?) = linkedMapOf(
+            "config.json" to config(declared),
+            "manifest.json" to config(declared),
+            "opord.html" to "<html><body>OPORD</body></html>".toByteArray(),
+            "apk/ATAK-CIV-5.6.0.apk" to ByteArray(10) { 3 },
+            "maps/teren.kmz" to ByteArray(4) { 4 },
+            "factions/blufor/strefa_blufor.kml" to ByteArray(4) { 5 }
+        )
+        fun signed(entries: Map<String, ByteArray>): LinkedHashMap<String, ByteArray> {
+            val checks = entries.entries.joinToString("") { (name, bytes) -> "${hex(MessageDigest.getInstance("SHA-256").digest(bytes))}  $name\n" }.toByteArray()
+            val signer = Signature.getInstance("Ed25519").apply { initSign(kp.private); update(checks) }
+            val all = LinkedHashMap(entries)
+            all["META-INF/checksums.sha256"] = checks
+            all["META-INF/signature.ed25519"] = Base64.getEncoder().encodeToString(signer.sign()).toByteArray()
+            all["META-INF/publisher.pub"] = Base64.getEncoder().encodeToString(pub).toByteArray()
+            return all
+        }
+
+        val good = signed(files(fp))
+        val pkg = FtakParser.inspect(zipFile(good))
+        assertEquals(PackageKind.FTAK_V30, pkg.kind)
+        assertEquals(SignatureState.VERIFIED, pkg.signature.state)
+        assertEquals(fp, pkg.signature.fingerprint)
+        assertEquals(fp.take(16).chunked(4).joinToString(" "), pkg.signature.shortFingerprint)
+        assertEquals("192.168.1.20", pkg.server!!.host)
+        // Stored packages are not checked again (PackageStore keeps the result of the import check).
+        assertEquals(SignatureState.VERIFIED, FtakParser.inspect(zipFile(good), verify = false).signature.state)
+
+        val tampered = LinkedHashMap(good)
+        tampered["maps/teren.kmz"] = ByteArray(4) { 9 }
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(tampered)).signature.state)
+
+        val extra = LinkedHashMap(good)
+        extra["datapackage/sneaky.zip"] = ByteArray(3)
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(extra)).signature.state)
+
+        val partial = LinkedHashMap(good)
+        partial.remove("META-INF/publisher.pub")
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(partial)).signature.state)
+
+        val stripped = LinkedHashMap(good)
+        stripped.keys.removeAll { it.startsWith("META-INF/") }
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(stripped)).signature.state)
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(stripped), verify = false).signature.state)
+
+        val otherKey = signed(files("00".repeat(32)))
+        assertEquals(SignatureState.INVALID, FtakParser.inspect(zipFile(otherKey)).signature.state)
+
+        // Builder before stage 4 (and a failed signature): no security block, no signature files.
+        val unsigned = FtakParser.inspect(zipFile(files(null)))
+        assertEquals(SignatureState.UNSIGNED, unsigned.signature.state)
+        assertNull(unsigned.signature.fingerprint)
+        assertEquals(pkg.packageId, unsigned.packageId)
+    }
+
+    @Test
     fun v24FactionPackageReads() {
         val manifest = "﻿{\"schemaVersion\":\"2.4\",\"packageId\":\"gra-blufor\",\"packageName\":\"Gra (BLUFOR)\",\"faction\":\"BLUFOR\",\"factionColor\":\"#2684FF\",\"channelName\":\"BLUFOR-MESH\",\"psk\":\"AQ==\",\"pliStrategy\":\"Constant\",\"loraRegion\":\"EU_868\",\"loraModemPreset\":\"SHORT_FAST\",\"emergencyPhone\":\"600\",\"voiceChannels\":[{\"roleName\":\"HQ\",\"bandType\":\"PMR\",\"freqMhz\":\"CH 1\",\"toneOrCode\":\"\"}],\"neverExpires\":true,\"expiresAt\":\"2126-01-01T00:00:00+00:00\"}"
         val tactical = "{\"faction\":\"BLUFOR\",\"atak\":{\"locationReportingStrategy\":\"Constant\",\"constantReportingRateReliable\":0,\"constantReportingRateUnreliable\":5,\"dispatchLocationCotExternal\":true},\"openTakServer\":{\"host\":\"10.1.1.1:8089\",\"enrollmentUri\":\"\"},\"meshtastic\":{\"hopLimit\":4}}"

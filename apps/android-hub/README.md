@@ -16,10 +16,15 @@ Nowa aplikacja telefonu gracza. Zastępuje makietę z `apps/mobile`.
 
 Aplikacja czyta wszystko, co dziś produkuje Builder:
 
-- **FTAK v2 podpisana** — `META-INF/fieldtak.json`, sumy SHA-256 i podpis Ed25519 (weryfikowane; inny klucz wydawcy niż poprzednio wymaga potwierdzenia),
-- **FTAK v3.0 frakcja** — `config.json`/`manifest.json`, `opord.json`, `opord.html`, pliki z `source/`,
+- **FTAK v3.0 frakcja** — `config.json`/`manifest.json`, `opord.json`, `opord.html`, pliki z `source/`; od etapu 4 Buildera
+  z podpisem Ed25519 organizatora w tych samych plikach `META-INF/` co v2 (paczka ze zmienionym albo dodanym plikiem
+  jest odrzucana; paczka bez podpisu ze starszego Buildera — „BEZ PODPISU”),
+- **FTAK v2 podpisana** — `META-INF/fieldtak.json`, sumy SHA-256 i podpis Ed25519,
 - **FTAK v2.4 frakcja** — `manifest.json` + `source/tactical_config.json`,
 - kody QR: `fieldtak://provision?url=` (LAN), `fieldtak://provision?packageUrl=&sha256=` (chmura, Dysk Google), `http://IP:8766/deploy/…ftak`, `http://IP:8766/opord/…html`, „QR offline (JSON)”, kody z plakatów v2.4, linki `tak://…/enroll` i kanały `meshtastic.org/e/#`.
+
+Pierwsza podpisana paczka wydarzenia i strony zapamiętuje klucz organizatora; paczka tego wydarzenia i strony podpisana
+innym kluczem albo bez podpisu wymaga potwierdzenia. Format i reguły: `docs/FTAK_FORMAT.md`.
 
 Logika formatów jest w `app/src/main/java/com/fieldtakhub/hub/core` (czysty Kotlin, bez Androida) i ma testy w `app/src/test`.
 

@@ -159,7 +159,9 @@ class PackageStore(context: Context) {
         }
         parsed?.let { pkg ->
             val state = runCatching { SignatureState.valueOf(meta.text("signatureState")) }.getOrDefault(pkg.signature.state)
-            val signature = if (pkg.kind == PackageKind.FTAK_V2) SignatureInfo(
+            // Signed packages (v2, and v3.0 from Builder stage 4) keep the result of the check made at import.
+            val signed = pkg.kind == PackageKind.FTAK_V2 || pkg.signature.state != SignatureState.UNSIGNED
+            val signature = if (signed) SignatureInfo(
                 state, meta.str("signatureFingerprint"), meta.text("signatureDetail").ifBlank { pkg.signature.detail }
             ) else pkg.signature
             StoredPackage(

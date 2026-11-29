@@ -32,11 +32,13 @@ namespace FieldTakHub.Builder.Services
         /// <param name="mode">Wybór z <see cref="PosterQrModeSpec"/> — od niego zależy instrukcja na plakacie.</param>
         /// <param name="qr">Null dla plakatu bez kodu paczki.</param>
         /// <param name="wifiName">Nazwa sieci z kodu Wi-Fi (do instrukcji), null bez sieci w kodzie.</param>
-        public static void SavePng(string outputPath, string eventName, FactionProfileModel fac, string mode, PosterQrCode qr, string wifiName, bool english)
+        /// <param name="signatureFingerprint">Odcisk klucza, którym podpisano paczkę strony (stopka plakatu); null — paczka bez podpisu.</param>
+        public static void SavePng(string outputPath, string eventName, FactionProfileModel fac, string mode, PosterQrCode qr, string wifiName,
+            string signatureFingerprint, bool english)
         {
             var visual = new DrawingVisual();
             using (DrawingContext dc = visual.RenderOpen())
-                Draw(dc, eventName ?? "", fac, qr == null ? PosterQrModeSpec.None : mode, qr, wifiName, english);
+                Draw(dc, eventName ?? "", fac, qr == null ? PosterQrModeSpec.None : mode, qr, wifiName, signatureFingerprint, english);
             var rtb = new RenderTargetBitmap(Width, Height, 96, 96, PixelFormats.Pbgra32);
             rtb.Render(visual);
             var encoder = new PngBitmapEncoder();
@@ -63,12 +65,24 @@ namespace FieldTakHub.Builder.Services
             encoder.Save(fs);
         }
 
-        private static void Draw(DrawingContext dc, string eventName, FactionProfileModel fac, string mode, PosterQrCode qr, string wifiName, bool english)
+        private static void Draw(DrawingContext dc, string eventName, FactionProfileModel fac, string mode, PosterQrCode qr, string wifiName,
+            string signatureFingerprint, bool english)
         {
             Brush accent = TacticalConfigPanel.BrushAccent;
             Brush facBrush = TacticalConfigPanel.BrushFromHex(fac.ColorHex, Color.FromRgb(38, 132, 255));
             dc.DrawRectangle(TacticalConfigPanel.BrushCardBg, null, new Rect(0, 0, Width, Height));
             dc.DrawRoundedRectangle(null, new Pen(accent, 4), new Rect(28, 28, Width - 56, Height - 56), 18, 18);
+
+            // Stopka z kluczem podpisu (etap 4) nad dolną ramką; instrukcja niżej nie może na nią wejść.
+            double contentBottom = Height - 46;
+            string footer = PackageSignatureSpec.PosterFooter(signatureFingerprint, english);
+            if (footer != null)
+            {
+                FormattedText footerText = Text(footer, 16, TacticalConfigPanel.BrushMutedText, false, TextWidth, TextAlignment.Center);
+                double footerY = Height - 28 - 20 - footerText.Height;
+                dc.DrawText(footerText, new Point(TextLeft, footerY));
+                contentBottom = footerY - 14;
+            }
 
             dc.DrawRoundedRectangle(facBrush, null, new Rect(64, 60, Width - 128, 118), 14, 14);
             DrawFittedLine(dc, english ? "FIELD TAK HUB — FACTION CARD: SETUP AND COMMS" : "FIELD TAK HUB — KARTA STRONY: WDROŻENIE I ŁĄCZNOŚĆ", 22, Brushes.White, 78, true);
@@ -125,7 +139,7 @@ namespace FieldTakHub.Builder.Services
                     .Select(s => Text(s, 17, Brushes.White, false, Width - 192 - 32, TextAlignment.Left))
                     .ToList();
                 double h = 14 + title.Height + 14 + steps.Sum(s => s.Height + 10) + 6;
-                if (y + h <= Height - 46)
+                if (y + h <= contentBottom)
                 {
                     dc.DrawRoundedRectangle(TacticalConfigPanel.BrushInputBg, new Pen(TacticalConfigPanel.BrushTileBorder, 2), new Rect(64, y, Width - 128, h), 12, 12);
                     dc.DrawText(title, new Point(TextLeft, y + 14));

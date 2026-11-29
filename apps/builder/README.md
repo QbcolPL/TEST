@@ -27,8 +27,8 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
 
 ## Kod
 
-- `MainWindow.xaml` — ekran generatora paczek: nagłówek, wydarzenie, `FactionsHost` na strony konfliktu, status
-  i ostatnie paczki. Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
+- `MainWindow.xaml` — ekran generatora paczek: nagłówek, wydarzenie, `FactionsHost` na strony konfliktu, status,
+  ostatnie paczki i podpis paczek. Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
   `Services/TacticalConfigPanel.AttachToMainWindow`.
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, rozdawanie paczek, stan projektu.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).
@@ -43,14 +43,21 @@ dotnet test apps/builder/FieldTakHub.Builder.Tests/FieldTakHub.Builder.Tests.csp
 dotnet publish apps/builder/FieldTakHub.Builder/FieldTakHub.Builder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-Rozwiązanie: `apps\builder\FieldTakHub.Builder.sln`. Skrypt lokalny: `tools\BUILD_WINDOWS_BUILDER_LOCAL_v3.cmd`.
+Rozwiązanie: `apps\builder\FieldTakHub.Builder.sln`. Skrypt lokalny: `tools\BUILD_WINDOWS_BUILDER_LOCAL.cmd`.
 Gdy `dotnet publish` kończy się błędem, `tools\BUILD_WINDOWS_BUILDER_LOCAL_DIAGNOSTIC.cmd` zapisuje pełne logi
 w `artifacts\windows\logs\` (restore, build, publish).
+
+## Podpis paczek
+
+Builder podpisuje każdą paczkę strony kluczem Ed25519 organizatora (`Services/PackageSigning.cs`,
+`Services/SigningKeyService.cs`); telefon sprawdza podpis przy imporcie. Karta „Podpis paczek” po prawej pokazuje
+skrót klucza — ten sam pokazuje telefon w szczegółach paczki, okno „Rozdaj paczkę” i stopka plakatu — i zapisuje albo
+wczytuje kopię klucza (`.fthkey`, chronioną hasłem). Format: `docs/FTAK_FORMAT.md`.
 
 ## Bezpieczeństwo
 
 Paczka strony zawiera klucz jej kanału Meshtastic — rozdawaj ją tylko graczom tej strony. Nie wrzucaj do
-folderu `source\` haseł ani prywatnych kluczy.
+folderu `source\` haseł ani prywatnych kluczy. Kopię klucza podpisu trzymaj poza tym komputerem (`SECURITY.md`).
 
 ## Autor
 

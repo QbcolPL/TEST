@@ -266,10 +266,13 @@ namespace FieldTakHub.Builder.Services
             }
 
             var info = new FileInfo(path);
+            // Podpis (etap 4): odcisk klucza z paczki — ten sam telefon pokaże w szczegółach paczki.
+            string fingerprint = FtakArchiveWriter.ReadFingerprint(path);
             _packageInfo.Text = T("Paczka: ", "Package: ") + ShortPath(path) + "  ·  " + CloudLinkCheckSpec.HumanBytes(info.Length, English) +
                                 "  ·  " + T("zbudowana ", "built ") + info.LastWriteTime.ToString("d MMM yyyy, HH:mm", Culture) +
-                                T(". Po zmianach w kartach stron zbuduj ją ponownie.", ". Rebuild it after changing the faction cards.");
-            _packageInfo.Foreground = Muted;
+                                T(". Po zmianach w kartach stron zbuduj ją ponownie.", ". Rebuild it after changing the faction cards.") +
+                                "\n" + PackageSignatureSpec.PackageInfo(fingerprint, English);
+            _packageInfo.Foreground = fingerprint == null ? Warn : Muted;
         }
 
         private void ShowMethod(Method method)
@@ -893,7 +896,7 @@ namespace FieldTakHub.Builder.Services
                 string dir = OutDir;
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, FactionPoster.FileNameFor(EventName, _fac.Name));
-                FactionPoster.SavePng(path, EventName, _fac, mode, qr, wifiName, English);
+                FactionPoster.SavePng(path, EventName, _fac, mode, qr, wifiName, FtakArchiveWriter.ReadFingerprint(PackagePath()), English);
                 Status(T("✓ Zapisano plakat: ", "✓ Poster saved: ") + ShortPath(path));
                 try { Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true }); } catch { }
             }
