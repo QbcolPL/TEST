@@ -102,7 +102,7 @@ internal static class ChannelKeySpec
             case ChannelKeyKind.Missing:
                 return english
                     ? "No key — the package would get the public Meshtastic key. Click “New key”."
-                    : "Brak klucza — paczka dostałaby publiczny klucz Meshtastic. Kliknij „Losuj klucz”.";
+                    : "Brak klucza — paczka dostałaby publiczny klucz Meshtastic. Kliknij „Nowy klucz”.";
             case ChannelKeyKind.Invalid:
                 return english
                     ? "The key is not valid Base64 — the package would get the public Meshtastic key."

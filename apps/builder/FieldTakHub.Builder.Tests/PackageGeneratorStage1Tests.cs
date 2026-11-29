@@ -358,7 +358,7 @@ public class PackageGeneratorStage1Tests
         Assert.Equal(StatusLevel.Warning, row.Level);
         Assert.Contains("BLUFOR", row.Value);
         Assert.Contains("publiczny", row.Detail);
-        Assert.Equal("Gotowa do generowania", noKey.Headline);
+        Assert.Equal("Gotowe do zbudowania", noKey.Headline);
 
         var twins = PackageStatusSpec.Build(null, new[]
         {

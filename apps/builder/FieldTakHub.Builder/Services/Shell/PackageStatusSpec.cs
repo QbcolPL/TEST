@@ -6,16 +6,26 @@ using System.Linq;
 
 namespace FieldTakHub.Builder.Services.Shell;
 
-/// <summary>Ocena wiersza karty „Status paczki”: jest / brak, ale to nic złego / uwaga.</summary>
+/// <summary>Ocena wiersza stanu (karta „Gotowość”, sekcja „Pliki wspólne”): jest / brak, ale to nic złego / uwaga.</summary>
 internal enum StatusLevel { Ok, Info, Warning }
 
-/// <summary>Wiersz karty: etykieta, krótka wartość i pełny opis do podpowiedzi.</summary>
-internal sealed record PackageStatusRow(StatusLevel Level, string Label, string Value, string Detail);
+/// <summary>
+/// Gdzie wiersz stoi na ekranie generatora paczek (etap 5): strony konfliktu i serwer — w karcie „Gotowość”,
+/// pliki — w sekcji „Pliki wspólne”, pominięte pliki — w obu miejscach.
+/// </summary>
+internal enum StatusRowKind { Side, File, Skipped }
 
-internal sealed record PackageStatus(StatusLevel Level, string Headline, string Hint, IReadOnlyList<PackageStatusRow> Rows);
+/// <summary>Wiersz statusu: etykieta, krótka wartość i pełny opis do podpowiedzi.</summary>
+internal sealed record PackageStatusRow(StatusLevel Level, string Label, string Value, string Detail, StatusRowKind Kind = StatusRowKind.Side);
 
-/// <summary>Plik z folderu source (ścieżka względna, ukośniki dowolne).</summary>
-internal sealed record SourceFileEntry(string RelativePath, long Size);
+/// <param name="FilesSummary">Jedna linia o plikach wspólnych do karty „Gotowość”, np. „ATAK, 2 pluginy, mapa offline”.</param>
+internal sealed record PackageStatus(StatusLevel Level, string Headline, string Hint, IReadOnlyList<PackageStatusRow> Rows, string FilesSummary = "");
+
+/// <summary>
+/// Plik z folderu source (ścieżka względna, ukośniki dowolne). <paramref name="Stamp"/> — znacznik treści pliku,
+/// który trafia do paczek (etap 5: z niego Builder poznaje, że paczka jest nieaktualna); null dla pozostałych.
+/// </summary>
+internal sealed record SourceFileEntry(string RelativePath, long Size, string? Stamp = null);
 
 /// <summary>
 /// Strona konfliktu i adres jej serwera TAK (pusty — tylko sieć mesh). Pozostałe pola (etap 1) służą do sprawdzenia
@@ -29,13 +39,17 @@ internal sealed record FactionStatusEntry(
     string? ChannelLink = null,
     string? ChannelName = null);
 
-/// <summary>Zbudowana paczka .ftak z folderu out\.</summary>
-internal sealed record BuiltPackageEntry(string FullPath, long Size, DateTime LastWriteLocal);
+/// <summary>
+/// Zbudowana paczka .ftak z folderu out\. <paramref name="BuildInput"/> — skrót ustawień i plików, z których ją
+/// zbudowano (config.json, od etapu 5), <paramref name="Signed"/> — czy ma podpis organizatora,
+/// <paramref name="ExpiresLocal"/> — kiedy telefon przestanie ją przyjmować (null — paczka nie wygasa).
+/// </summary>
+internal sealed record BuiltPackageEntry(string FullPath, long Size, DateTime LastWriteLocal, string? BuildInput = null, bool Signed = false, DateTime? ExpiresLocal = null);
 
 internal enum ApkRole { Atak, Meshtastic, Plugin }
 
 /// <summary>
-/// Karta „Status paczki” w generatorze paczek: co z folderu source trafi do paczek .ftak.
+/// Stan paczek w generatorze paczek (karta „Gotowość” i sekcja „Pliki wspólne”): co z folderu source trafi do paczek .ftak.
 /// Te same reguły co budowanie paczki: lista rozszerzeń z WriteSingleAuditedFactionFtakArchive
 /// i rozpoznawanie APK z ScanSourceApksAndBuildCompatibilityManifest (BuilderUiSimplifier.cs).
 /// </summary>
@@ -128,38 +142,39 @@ internal static class PackageStatusSpec
                 sides.Count.ToString(CultureInfo.InvariantCulture) + " · " + JoinNames(sides.Select(s => s.Name.Trim()), 3),
                 string.Join(", ", sides.Select(s => s.Name.Trim()))));
 
+        const StatusRowKind file = StatusRowKind.File;
         rows.Add(atakApks.Count > 0
-            ? new PackageStatusRow(StatusLevel.Ok, "ATAK (APK)", FirstAndMore(atakApks), string.Join("\n", atakApks))
+            ? new PackageStatusRow(StatusLevel.Ok, "ATAK (APK)", FirstAndMore(atakApks), string.Join("\n", atakApks), file)
             : new PackageStatusRow(StatusLevel.Info, "ATAK (APK)", none,
-                L("Bez pliku APK telefony muszą mieć już zainstalowany ATAK.", "Without the APK the phones must already have ATAK installed.")));
+                L("Bez pliku APK telefony muszą mieć już zainstalowany ATAK.", "Without the APK the phones must already have ATAK installed."), file));
 
         rows.Add(meshtasticApks.Count > 0
-            ? new PackageStatusRow(StatusLevel.Ok, "Meshtastic (APK)", FirstAndMore(meshtasticApks), string.Join("\n", meshtasticApks))
-            : new PackageStatusRow(StatusLevel.Info, "Meshtastic (APK)", none,
-                L("Bez pliku APK aplikację Meshtastic trzeba zainstalować osobno.", "Without the APK the Meshtastic app has to be installed separately.")));
+            ? new PackageStatusRow(StatusLevel.Ok, "Meshtastic (APK)", FirstAndMore(meshtasticApks), string.Join("\n", meshtasticApks), file)
+            : new PackageStatusRow(StatusLevel.Info, "Meshtastic (APK)", L("brak — telefon musi mieć aplikację", "none — the phone needs the app"),
+                L("Bez pliku APK aplikację Meshtastic trzeba zainstalować osobno.", "Without the APK the Meshtastic app has to be installed separately."), file));
 
         rows.Add(new PackageStatusRow(plugins > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Pluginy ATAK", "ATAK plugins"),
             plugins > 0 ? Files(plugins) + " .apk" : none,
-            L("Pozostałe pliki .apk z folderu source.", "Other .apk files from the source folder.")));
+            L("Pozostałe pliki .apk z folderu source.", "Other .apk files from the source folder."), file));
 
         rows.Add(new PackageStatusRow(maps > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Mapy offline", "Offline maps"),
             maps > 0 ? Files(maps) + " · " + SizeText(mapBytes, culture) : none,
             L("Bazy map .mbtiles i .sqlite, np. z generatora map (zakładka Eksport → Mapa offline).",
-              ".mbtiles and .sqlite map databases, e.g. from the map generator (Export tab → offline map).")));
+              ".mbtiles and .sqlite map databases, e.g. from the map generator (Export tab → offline map)."), file));
 
         rows.Add(new PackageStatusRow(overlays > 0 ? StatusLevel.Ok : StatusLevel.Info, L("Nakładki i trasy", "Overlays and routes"),
             overlays > 0 ? Files(overlays) : none,
-            L("Pliki KMZ, KML i GPX, np. z generatora map („Do paczki .ftak”).", "KMZ, KML and GPX files, e.g. from the map generator (“To .ftak package”).")));
+            L("Pliki KMZ, KML i GPX, np. z generatora map („Do paczki .ftak”).", "KMZ, KML and GPX files, e.g. from the map generator (“To .ftak package”)."), file));
 
         if (settings > 0)
         {
             rows.Add(new PackageStatusRow(StatusLevel.Ok, L("Certyfikaty i ustawienia", "Certificates and settings"), Files(settings),
-                L("Pliki .p12 i .pref.", ".p12 and .pref files.")));
+                L("Pliki .p12 i .pref.", ".p12 and .pref files."), file));
         }
         if (otherPackaged > 0)
         {
             rows.Add(new PackageStatusRow(StatusLevel.Ok, L("Inne dołączane", "Other included"), Files(otherPackaged),
-                L("Pliki .zip i .html.", ".zip and .html files.")));
+                L("Pliki .zip i .html.", ".zip and .html files."), file));
         }
 
         if (sides.Count > 0)
@@ -205,26 +220,49 @@ internal static class PackageStatusSpec
             rows.Add(new PackageStatusRow(StatusLevel.Warning, L("Pominięte pliki", "Skipped files"),
                 skipped.ToString(CultureInfo.InvariantCulture) + " · " + JoinNames(skippedKinds, 3),
                 L("Te pliki nie trafią do paczki. Paczka bierze tylko: ", "These files will not go into the package. It only takes: ")
-                + string.Join(", ", PackagedExtensions.OrderBy(e => e, StringComparer.Ordinal)) + "."));
+                + string.Join(", ", PackagedExtensions.OrderBy(e => e, StringComparer.Ordinal)) + ".", StatusRowKind.Skipped));
         }
 
+        string filesSummary = FilesSummaryText(atakApks.Count > 0, meshtasticApks.Count > 0, plugins, maps, overlays, settings + otherPackaged, english);
         if (sides.Count == 0)
         {
             return new PackageStatus(StatusLevel.Warning, L("Dodaj stronę konfliktu", "Add a faction"),
-                L("Bez strony konfliktu nie powstanie żadna paczka.", "No package can be built without a faction."), rows);
+                L("Bez strony konfliktu nie powstanie żadna paczka.", "No package can be built without a faction."), rows, filesSummary);
         }
         var blocking = problems.FirstOrDefault(p => p.Blocking);
         if (blocking != null)
         {
-            return new PackageStatus(StatusLevel.Warning, L("Popraw przed budowaniem", "Fix before building"), blocking.Message, rows);
+            return new PackageStatus(StatusLevel.Warning, L("Popraw przed budowaniem", "Fix before building"), blocking.Message, rows, filesSummary);
         }
-        return new PackageStatus(StatusLevel.Ok, L("Gotowa do generowania", "Ready to build"),
+        return new PackageStatus(StatusLevel.Ok, L("Gotowe do zbudowania", "Ready to build"),
             skipped > 0
                 ? L("Część plików z folderu source zostanie pominięta — szczegóły niżej.", "Some files in the source folder will be skipped — see below.")
                 : problems.Count > 0
                     ? L("Są uwagi do ustawień stron — szczegóły niżej.", "Some faction settings need attention — see below.")
                     : L("Każda strona dostanie własną paczkę w folderze out\\<STRONA>\\.", "Each faction gets its own package in out\\<FACTION>\\."),
-            rows);
+            rows, filesSummary);
+    }
+
+    /// <summary>
+    /// Pliki wspólne jedną linią do karty „Gotowość”: „ATAK, 2 pluginy, mapa offline”; bez plików —
+    /// „brak — paczki z samymi ustawieniami”.
+    /// </summary>
+    public static string FilesSummaryText(bool atak, bool meshtastic, int plugins, int maps, int overlays, int other, bool english)
+    {
+        var parts = new List<string>();
+        if (atak) parts.Add("ATAK");
+        if (meshtastic) parts.Add("Meshtastic");
+        if (plugins > 0) parts.Add(CountText(plugins, "plugin", "pluginy", "pluginów", "plugin", "plugins", english));
+        if (maps > 0)
+        {
+            parts.Add(english
+                ? (maps == 1 ? "offline map" : maps.ToString(CultureInfo.InvariantCulture) + " offline maps")
+                : (maps == 1 ? "mapa offline" : CountText(maps, "mapa", "mapy", "map", "", "", false) + " offline"));
+        }
+        if (overlays > 0) parts.Add(CountText(overlays, "nakładka", "nakładki", "nakładek", "overlay", "overlays", english));
+        if (other > 0) parts.Add(CountText(other, "inny plik", "inne pliki", "innych plików", "other file", "other files", english));
+        if (parts.Count == 0) return english ? "none — packages with settings only" : "brak — paczki z samymi ustawieniami";
+        return string.Join(", ", parts);
     }
 
     /// <summary>Liczba z rzeczownikiem: 1 plik, 2–4 pliki, 5 plików, 12 plików, 22 pliki (po angielsku: 1 file, 2 files).</summary>
@@ -274,38 +312,9 @@ internal static class PackageStatusSpec
         names.Count <= 1 ? (names.Count == 1 ? names[0] : "") : names[0] + " +" + (names.Count - 1).ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>Teksty karty „Ostatnie paczki .ftak”.</summary>
-internal sealed record LatestPackagesText(string Title, string Folder, string Detail);
-
-/// <summary>Najnowsza paczka .ftak z folderu out\ (nazwa, folder, rozmiar, kiedy) i liczba pozostałych.</summary>
+/// <summary>Czas zbudowania paczki w karcie „Paczki stron”.</summary>
 internal static class LatestPackagesSpec
 {
-    public static LatestPackagesText Describe(IEnumerable<BuiltPackageEntry>? packages, DateTime now, bool english, CultureInfo? culture = null)
-    {
-        var list = (packages ?? Enumerable.Empty<BuiltPackageEntry>())
-            .Where(p => p != null && !string.IsNullOrWhiteSpace(p.FullPath))
-            .OrderByDescending(p => p.LastWriteLocal)
-            .ToList();
-        if (list.Count == 0)
-        {
-            return new LatestPackagesText(
-                english ? "— none built yet —" : "— jeszcze nie zbudowano —",
-                english ? "Packages go to out\\<FACTION>\\ next to the source folder." : "Paczki trafiają do folderu out\\<STRONA>\\ obok folderu source.",
-                "");
-        }
-
-        var newest = list[0];
-        string detail = PackageStatusSpec.SizeText(newest.Size, culture) + " · " + WhenText(newest.LastWriteLocal, now, english);
-        int others = list.Count - 1;
-        if (others > 0)
-        {
-            detail += english
-                ? $" · +{others} more"
-                : " · " + PackageStatusSpec.CountText(others, "inna paczka", "inne paczki", "innych paczek", "", "", false);
-        }
-        return new LatestPackagesText(ProjectTitleText.FileName(newest.FullPath), DirectoryOf(newest.FullPath), detail);
-    }
-
     /// <summary>„dziś 14:32”, „wczoraj 09:10”, starsze — pełna data.</summary>
     public static string WhenText(DateTime written, DateTime now, bool english)
     {
@@ -313,11 +322,5 @@ internal static class LatestPackagesSpec
         if (written.Date == now.Date) return (english ? "today " : "dziś ") + time;
         if (written.Date == now.Date.AddDays(-1)) return (english ? "yesterday " : "wczoraj ") + time;
         return written.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
-    }
-
-    private static string DirectoryOf(string path)
-    {
-        int cut = Math.Max(path.LastIndexOf('\\'), path.LastIndexOf('/'));
-        return cut > 0 ? path[..cut] : "";
     }
 }

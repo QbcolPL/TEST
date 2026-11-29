@@ -67,11 +67,17 @@ namespace FieldTakHub.Builder.Services
         private string _cloudPayload = "";
         private CancellationTokenSource _checkCts;
 
+        private UIElement _posterCard;
         private RadioButton _posterNone, _posterCloud, _posterWifi;
         private CheckBox _chkTable, _chkTech, _chkSteps;
         private TextBlock _posterNote;
 
-        public static void Show(Window owner, string sideName)
+        public static void Show(Window owner, string sideName) => Open(owner, sideName, scrollToPoster: false);
+
+        /// <summary>To samo okno przewinięte do plakatu A4 strony — przycisk „🖨 Plakat” w karcie „Paczki stron” (etap 5).</summary>
+        public static void ShowPoster(Window owner, string sideName) => Open(owner, sideName, scrollToPoster: true);
+
+        private static void Open(Window owner, string sideName, bool scrollToPoster)
         {
             var sides = TacticalConfigPanel.GetInternalFactionsList();
             if (sides == null || sides.Count == 0) return;
@@ -82,6 +88,8 @@ namespace FieldTakHub.Builder.Services
             view.FillSides();
             view.SelectSide(fac);
             view._refreshTimer.Start();
+            if (scrollToPoster)
+                view._dlg.ContentRendered += (_, __) => (view._posterCard as FrameworkElement)?.BringIntoView();
             view._dlg.ShowDialog();
         }
 
@@ -181,7 +189,8 @@ namespace FieldTakHub.Builder.Services
             body.Children.Add(methods);
             _methodHost = new Border();
             body.Children.Add(_methodHost);
-            body.Children.Add(BuildPosterCard());
+            _posterCard = BuildPosterCard();
+            body.Children.Add(_posterCard);
             root.Children.Add(new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

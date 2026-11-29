@@ -1,5 +1,18 @@
 # Zmiany
 
+## Builder — generator paczek, etap 5: ekran spójny z resztą Buildera
+
+- Ekran modułu 1 w kolorach i kształtach generatora map i programatora USB: tło `#091418`, karty `#0F2025`, akcent
+  `#1FE0C5`, przyciski z obwódką podświetlaną po najechaniu, pola z obwódką akcentu.
+- Trzy kroki po lewej (1. Wydarzenie, 2. Strony konfliktu, 3. Pliki wspólne), po prawej „Gotowość” z podpisem paczek
+  i przyciskiem „⚡ Zbuduj paczki” oraz „Paczki stron” z przyciskami „📤 Rozdaj” i „🖨 Plakat” przy każdej stronie.
+- Karty stron zwijane: jedna rozwinięta, rzadziej zmieniane ustawienia pod „zmień” i „edytuj”.
+- Paczka zapisuje w `config.json` skrót tego, z czego powstała (`buildInputSha256`); Builder pokazuje paczki
+  nieaktualne, ze starszego Buildera i wygasłe.
+- Usunięte: pasek „🎯 Generator paczek .ftak”, dawne karty stron i karty statusu, grafiki `Assets/navicons/`,
+  nieużywane tłumaczenia.
+- Opis: `docs/BUILDER_GENERATOR_PACZEK_ETAP5.md`.
+
 ## Builder — generator paczek, etap 4: podpis paczek i porządki
 
 - Builder podpisuje każdą paczkę strony kluczem Ed25519 organizatora (te same pliki `META-INF/` co paczki v2);

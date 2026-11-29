@@ -1,67 +1,66 @@
-<!-- Ekran generatora paczek (moduł 1). Pasek boczny, generator map, OPORD i programator USB dokłada po starcie
-     TacticalConfigPanel.AttachToMainWindow (Services). Karty stron konfliktu trafiają do FactionsHost.
-     Teksty są po polsku; wersję angielską podstawia BuilderI18n (słownik w BuilderLocalizationAndOpordEngine.cs). -->
+<!-- Ekran generatora paczek (moduł 1, etap 5): po lewej 1. Wydarzenie, 2. Strony konfliktu, 3. Pliki wspólne;
+     po prawej „Gotowość” z przyciskiem budowania i „Paczki stron”. Kolory i kształty jak w pozostałych modułach
+     (TacticalConfigPanel.Brush*: tło #091418, karty #0F2025, pola #081316, akcent #1FE0C5).
+     Pasek boczny, generator map, OPORD i programator USB dokłada po starcie TacticalConfigPanel.AttachToMainWindow,
+     karty stron trafiają do FactionsHost, wiersze stanu wypełnia PackageStatusView, a podpis — PackageSigningView.
+     Teksty są po polsku; wersję angielską podstawia BuilderI18n (słownik w BuilderLocalizationAndOpordEngine.cs).
+     Elementy z Tag="DYNAMIC_NO_I18N" wypełnia kod od razu w bieżącym języku. -->
 <Window x:Class="FieldTakHub.Builder.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Field TAK Hub Builder 2.3.0"
         Height="1000" Width="1600" MinHeight="560" MinWidth="900"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
-        SnapsToDevicePixels="True" Background="#050F10" Foreground="#F0FAFA"
+        SnapsToDevicePixels="True" Background="#091418" Foreground="#FFFFFF"
         Icon="Assets/tak-field-hub-builder.ico">
   <Window.Resources>
-    <!-- Kolory Text, Muted i Good czyta też PackageStatusView (karta „Status paczki”). -->
-    <SolidColorBrush x:Key="Bg" Color="#050F10"/>
-    <SolidColorBrush x:Key="Panel" Color="#071A1C"/>
-    <SolidColorBrush x:Key="Input" Color="#061719"/>
-    <SolidColorBrush x:Key="Border" Color="#123D40"/>
-    <SolidColorBrush x:Key="Accent" Color="#10E3ED"/>
-    <SolidColorBrush x:Key="AccentDim" Color="#22AEB7"/>
-    <SolidColorBrush x:Key="Text" Color="#EFF9F9"/>
-    <SolidColorBrush x:Key="Muted" Color="#7C9B9F"/>
-    <SolidColorBrush x:Key="Good" Color="#17E1E3"/>
+    <!-- Paleta = TacticalConfigPanel: BrushCardBg, BrushItemBg, BrushInputBg, BrushTileBorder, BrushInputBorder,
+         BrushAccent, BrushButtonAccent, BrushDarkFg, BrushMutedText. -->
+    <SolidColorBrush x:Key="Bg" Color="#091418"/>
+    <SolidColorBrush x:Key="Panel" Color="#0F2025"/>
+    <SolidColorBrush x:Key="Input" Color="#081316"/>
+    <SolidColorBrush x:Key="Border" Color="#1C4048"/>
+    <SolidColorBrush x:Key="InputBorder" Color="#1E424A"/>
+    <SolidColorBrush x:Key="Accent" Color="#1FE0C5"/>
+    <SolidColorBrush x:Key="ButtonAccent" Color="#2CE5D0"/>
+    <SolidColorBrush x:Key="DarkText" Color="#061618"/>
+    <SolidColorBrush x:Key="Text" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Muted" Color="#8AA8A4"/>
 
-    <!-- Style bez klucza obejmują też elementy dokładane z kodu (karty stron, generator map). -->
+    <!-- Style bez klucza obejmują też elementy dokładane z kodu (karty stron, generator map, OPORD). -->
     <Style TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Segoe UI"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     </Style>
 
+    <!-- Pola tekstowe: zaokrąglone jak przyciski; najechanie i kursor w polu podświetlają obwódkę kolorem akcentu
+         (zamiast niebieskiej obwódki Windows). Ten sam szablon co domyślny — z PART_ContentHost, więc pola wielowierszowe
+         i paski przewijania w generatorze OPORD działają jak dotąd. -->
     <Style TargetType="TextBox">
       <Setter Property="Background" Value="{StaticResource Input}"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="BorderBrush" Value="#16484C"/>
+      <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Text}"/>
+      <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
       <Setter Property="Padding" Value="10,7"/>
       <Setter Property="FontSize" Value="13"/>
-    </Style>
-
-    <Style x:Key="BaseButton" TargetType="Button">
-      <Setter Property="Background" Value="#092023"/>
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="BorderBrush" Value="#174A4E"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="15,10"/>
-      <Setter Property="Margin" Value="0"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" SnapsToDevicePixels="True">
+              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="#0B3033"/>
-                <Setter Property="BorderBrush" Value="{StaticResource AccentDim}"/>
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="#0E3B3F"/>
-              </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.46"/>
+                <Setter TargetName="Chrome" Property="Opacity" Value="0.5"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="#2E6A73"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -69,137 +68,333 @@
       </Setter>
     </Style>
 
-    <Style x:Key="IconActionButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
-      <Setter Property="Padding" Value="11,6"/>
-      <Setter Property="FontSize" Value="12"/>
+    <!-- Pole jednej linii w sekcjach ekranu: ta sama wysokość co pola kart stron (TacticalConfigPanel.CardTextBox). -->
+    <Style x:Key="FieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="8,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
 
-    <Style x:Key="Card" TargetType="Border">
+    <!-- Przyciski: ciemne z obwódką jak w generatorze map i programatorze USB; najechanie rozjaśnia i podświetla obwódkę. -->
+    <Style x:Key="BaseButton" TargetType="Button">
+      <Setter Property="Background" Value="{StaticResource Input}"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"/>
+              <Border x:Name="Shade" Background="#FFFFFF" Opacity="0" CornerRadius="6" Margin="1"/>
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shade" Property="Opacity" Value="0.07"/>
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Shade" Property="Background" Value="#000000"/>
+                <Setter TargetName="Shade" Property="Opacity" Value="0.18"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource BaseButton}"/>
+
+    <!-- Działanie w karcie (np. „Nowy klucz”, „+ Dodaj kanał”): napis i obwódka w kolorze akcentu. -->
+    <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+    </Style>
+
+    <!-- Główne działanie ekranu: „Zbuduj paczki”. -->
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+      <Setter Property="Background" Value="{StaticResource ButtonAccent}"/>
+      <Setter Property="Foreground" Value="{StaticResource DarkText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Padding" Value="16,10"/>
+    </Style>
+
+    <!-- Ikona bez tła (🗑, ▾, ✕): tło i obwódka pojawiają się po najechaniu. -->
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Padding" Value="7,3"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+
+    <!-- Odnośnik („zmień”, „edytuj”, „📂 otwórz folder”). -->
+    <Style x:Key="LinkButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="2,1"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
+              <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#13303A"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="#13303A"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Przełącznik ważności paczek: wybrany ma tło akcentu, jak aktywna zakładka w programatorze USB. -->
+    <Style x:Key="SegmentButton" TargetType="RadioButton">
+      <Setter Property="Background" Value="{StaticResource Input}"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="14,6"/>
+      <Setter Property="Margin" Value="0,0,6,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ButtonAccent}"/>
+                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter Property="Foreground" Value="{StaticResource DarkText}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Karta sekcji: jak karty generatora map i programatora USB. -->
+    <Style x:Key="SectionCard" TargetType="Border">
       <Setter Property="Background" Value="{StaticResource Panel}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="16,14"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
 
-    <Style x:Key="SectionCard" TargetType="Border" BasedOn="{StaticResource Card}">
-      <Setter Property="Padding" Value="14"/>
-      <Setter Property="Margin" Value="0,0,0,14"/>
-    </Style>
-
+    <!-- Tytuł sekcji: numer kroku i napis wielkimi literami w kolorze akcentu, jak sekcje programatora USB. -->
     <Style x:Key="SectionTitle" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="18"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
     </Style>
 
-    <Style x:Key="FieldLabel" TargetType="TextBlock">
+    <Style x:Key="SectionHint" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,3,0,12"/>
+    </Style>
+
+    <Style x:Key="RowLabel" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe UI"/>
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,0,10,10"/>
     </Style>
   </Window.Resources>
 
-  <ScrollViewer x:Name="AppScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False" Background="{StaticResource Bg}">
-    <Grid x:Name="AppLayout" Background="{StaticResource Bg}" Width="{Binding ViewportWidth, ElementName=AppScroll}" MinWidth="900" MinHeight="560" HorizontalAlignment="Left">
+  <!-- Szerokość układu = szerokość okna (bez paska bocznego), ale nie mniej niż 900: węższe okno przewija się w poziomie.
+       Kolumny przewijają się osobno, więc „Gotowość” i „Zbuduj paczki” zostają na widoku przy długich kartach stron. -->
+  <ScrollViewer x:Name="AppScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Background="{StaticResource Bg}">
+    <Grid x:Name="AppLayout" Background="{StaticResource Bg}" Width="{Binding ViewportWidth, ElementName=AppScroll}" MinWidth="900" HorizontalAlignment="Left">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="330"/>
+        <ColumnDefinition Width="372"/>
       </Grid.ColumnDefinitions>
 
-      <!-- Środek: nagłówek modułu, wydarzenie i strony konfliktu. -->
-      <StackPanel Grid.Column="0" Margin="17,14,17,13">
-        <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,13">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Image Source="Assets/navicons/package.png" Width="46" Height="46" Margin="0,0,14,0"/>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="Paczka .FTAK" FontSize="29" FontWeight="Bold"/>
-              <TextBlock Text="Skonfiguruj i wygeneruj paczkę dla uczestników wydarzenia" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,3,0,0"/>
-            </StackPanel>
-          </StackPanel>
+      <!-- Nagłówek modułu: ta sama ikona co w pasku bocznym i krótki stan paczek (PackageStatusView). -->
+      <Grid Grid.ColumnSpan="2" Margin="20,16,20,14">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Viewbox Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center">
+          <Canvas Width="24" Height="24">
+            <Path Fill="{StaticResource Accent}" Data="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M12,5.3L18,7.9V11.2C18,15.1 15.4,18.7 12,20C8.6,18.7 6,15.1 6,11.2V7.9L12,5.3M11,8V11H8V13H11V16H13V13H16V11H13V8H11Z"/>
+          </Canvas>
+        </Viewbox>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="Generator paczek .ftak" FontSize="21" FontWeight="Bold"/>
+          <TextBlock Text="Każda strona konfliktu dostaje własną paczkę. Telefon wczytuje ją z kodu QR i sam ustawia ATAK oraz Meshtastic." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+        </StackPanel>
+        <Border x:Name="GeneratorStatusBadge" Grid.Column="2" CornerRadius="12" Padding="12,4" Margin="14,0,0,0" VerticalAlignment="Center" Background="#162A2F">
+          <TextBlock x:Name="GeneratorStatusText" Tag="DYNAMIC_NO_I18N" Text="…" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
         </Border>
+      </Grid>
 
-        <!-- Nazwa wydarzenia i ważność paczek. Pola czyta TacticalConfigPanel po nazwach NameBox i PackageExpiryBox,
-             a wartości zapisują się w projekcie. -->
-        <Border Style="{StaticResource SectionCard}">
-          <StackPanel>
-            <StackPanel Orientation="Horizontal">
-              <Image Source="Assets/navicons/server.png" Width="30" Height="30" Margin="0,0,10,0"/>
-              <TextBlock Text="Informacje o wydarzeniu" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-            </StackPanel>
-            <Grid Margin="0,12,0,0">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
-              <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                <TextBlock Text="Nazwa wydarzenia" Style="{StaticResource FieldLabel}"/>
-                <TextBox x:Name="NameBox" Height="38" Text=""/>
-              </StackPanel>
-              <StackPanel Grid.Column="1">
-                <TextBlock Text="Ważność paczek w godzinach (0 = bez limitu)" Style="{StaticResource FieldLabel}"/>
-                <Grid>
-                  <TextBox x:Name="PackageExpiryBox" Height="38" Padding="10,7" Text="0"/>
-                  <TextBlock Text="h" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
-                </Grid>
-                <WrapPanel Margin="0,7,0,0">
-                  <Button Content="&#x221E; Bez limitu (0 h)" Style="{StaticResource IconActionButton}" Foreground="{StaticResource Accent}" BorderBrush="{StaticResource Accent}" Click="SetIndefinite0_Click" Margin="0,0,5,5" ToolTip="Paczka nie wygasa"/>
-                  <Button Content="6 h" Style="{StaticResource IconActionButton}" Click="SetPackage6_Click" Margin="0,0,5,5"/>
-                  <Button Content="24 h" Style="{StaticResource IconActionButton}" Click="SetPackage24_Click" Margin="0,0,5,5"/>
-                  <Button Content="48 h" Style="{StaticResource IconActionButton}" Click="SetPackage48_Click" Margin="0,0,5,5"/>
+      <!-- Lewa kolumna: trzy kroki. -->
+      <ScrollViewer x:Name="MainScroll" Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+        <StackPanel Margin="20,0,10,16">
+
+          <!-- 1. Wydarzenie: pola czyta TacticalConfigPanel po nazwach NameBox i PackageExpiryBox; wartości zapisują się w projekcie. -->
+          <Border Style="{StaticResource SectionCard}">
+            <StackPanel>
+              <TextBlock Text="1. WYDARZENIE" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Nazwa i ważność są wspólne dla paczek wszystkich stron." Style="{StaticResource SectionHint}"/>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="150"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Nazwa wydarzenia" Style="{StaticResource RowLabel}"/>
+                <TextBox x:Name="NameBox" Grid.Column="1" Style="{StaticResource FieldBox}" FontWeight="SemiBold" Margin="0,0,0,10" Text=""/>
+                <TextBlock Grid.Row="1" Text="Ważność paczek" Style="{StaticResource RowLabel}" VerticalAlignment="Top" Margin="0,6,10,4"/>
+                <WrapPanel Grid.Row="1" Grid.Column="1">
+                  <RadioButton x:Name="ValidityUnlimitedButton" GroupName="PackageValidity" Content="bez limitu" Style="{StaticResource SegmentButton}" ToolTip="Paczka nie wygasa"/>
+                  <RadioButton x:Name="Validity24Button" GroupName="PackageValidity" Content="24 h" Style="{StaticResource SegmentButton}"/>
+                  <RadioButton x:Name="Validity48Button" GroupName="PackageValidity" Content="48 h" Style="{StaticResource SegmentButton}"/>
+                  <RadioButton x:Name="ValidityCustomButton" GroupName="PackageValidity" Content="własna" Style="{StaticResource SegmentButton}" ToolTip="Własna liczba godzin od zbudowania paczki"/>
+                  <StackPanel x:Name="ValidityCustomPanel" Orientation="Horizontal" Margin="4,0,0,6" VerticalAlignment="Center">
+                    <TextBox x:Name="PackageExpiryBox" Width="84" Style="{StaticResource FieldBox}" Text="0"/>
+                    <TextBlock Text="h od zbudowania" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                  </StackPanel>
                 </WrapPanel>
-              </StackPanel>
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <!-- Pasek „Generator paczek .ftak” i karty stron konfliktu (TacticalConfigPanel, BuilderUiSimplifier). -->
-        <StackPanel x:Name="FactionsHost"/>
-      </StackPanel>
-
-      <!-- Prawa kolumna: wiersze statusu i ostatnią paczkę wypełnia PackageStatusView, podpis — PackageSigningView. -->
-      <StackPanel Grid.Column="1" Margin="0,14,15,13">
-        <Border x:Name="PackageStatusCard" Style="{StaticResource SectionCard}" Padding="14" Margin="0,0,0,12">
-          <StackPanel>
-            <StackPanel Orientation="Horizontal">
-              <Image Source="Assets/navicons/package.png" Width="28" Height="28" Margin="0,0,9,0"/>
-              <TextBlock Text="Status paczki" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </Grid>
             </StackPanel>
-            <TextBlock x:Name="PackageStatusIcon" Tag="DYNAMIC_NO_I18N" Text="…" FontSize="40" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-            <TextBlock x:Name="PackageStatusHeadline" Tag="DYNAMIC_NO_I18N" Text="…" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-            <TextBlock x:Name="PackageStatusHint" Tag="DYNAMIC_NO_I18N" Text="" Foreground="{StaticResource Muted}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,4,0,10"/>
-            <StackPanel x:Name="PackageStatusRows"/>
-            <TextBlock Text="Gotowe paczki rozdasz przyciskiem „📤 Rozdaj paczki”: przez Wi-Fi z tego komputera, link z chmury, plik albo plakat A4." Foreground="{StaticResource AccentDim}" TextWrapping="Wrap" Margin="0,10,0,0"/>
-          </StackPanel>
-        </Border>
+          </Border>
 
-        <Border Style="{StaticResource SectionCard}" Padding="14" Margin="0,0,0,12">
-          <StackPanel>
-            <StackPanel Orientation="Horizontal">
-              <Image Source="Assets/navicons/package.png" Width="28" Height="28" Margin="0,0,9,0"/>
-              <TextBlock Text="Ostatnie paczki .ftak" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <!-- 2. Strony konfliktu: karty stron (TacticalConfigPanel.FactionCards.cs). -->
+          <Border Style="{StaticResource SectionCard}">
+            <StackPanel>
+              <TextBlock Text="2. STRONY KONFLIKTU" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Każda strona dostaje własną paczkę, kanał Meshtastic i plakat. Kliknij stronę, żeby zmienić jej ustawienia." Style="{StaticResource SectionHint}"/>
+              <StackPanel x:Name="FactionsHost"/>
             </StackPanel>
-            <TextBlock x:Name="GeneratedFileNameText" Text="—" FontSize="16" Foreground="{StaticResource Accent}" Margin="0,11,0,0" TextWrapping="Wrap"/>
-            <TextBlock x:Name="GeneratedFilePathText" Text="—" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-            <TextBlock x:Name="GeneratedFileSizeText" Text="" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10"/>
-            <Button x:Name="OpenPackagesFolderButton" Content="📂 Otwórz folder paczek" Click="OpenPackagesFolder_Click" Style="{StaticResource IconActionButton}" HorizontalAlignment="Right"/>
-          </StackPanel>
-        </Border>
+          </Border>
 
-        <!-- Podpis paczek: odcisk klucza Ed25519 organizatora i kopia klucza. Wypełnia PackageSigningView. -->
-        <Border x:Name="PackageSigningCard" Style="{StaticResource SectionCard}" Padding="14" Margin="0,0,0,12">
-          <StackPanel>
-            <StackPanel Orientation="Horizontal">
-              <Image Source="Assets/navicons/certs.png" Width="28" Height="28" Margin="0,0,9,0"/>
-              <TextBlock Text="Podpis paczek" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <!-- 3. Pliki wspólne: co z folderu source trafi do paczek (PackageStatusView). -->
+          <Border Style="{StaticResource SectionCard}">
+            <StackPanel>
+              <TextBlock Text="3. PLIKI WSPÓLNE" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Pliki z folderu source trafiają do paczek wszystkich stron. Nakładki z folderu source\factions\&lt;strona&gt;\ trafiają tylko do paczki swojej strony." Style="{StaticResource SectionHint}"/>
+              <StackPanel x:Name="SharedFilesRows"/>
+              <DockPanel Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" Content="📂 Otwórz folder source" Style="{StaticResource SecondaryButton}" Click="OpenSourceFolder_Click" ToolTip="Wrzuć tu pliki APK, mapy offline i nakładki — Builder sam je rozpozna."/>
+                <TextBlock x:Name="SourceFolderText" Tag="DYNAMIC_NO_I18N" Text="" Foreground="{StaticResource Muted}" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+              </DockPanel>
             </StackPanel>
-            <TextBlock Text="Klucz organizatora" Style="{StaticResource FieldLabel}" Margin="0,11,0,2"/>
-            <TextBlock x:Name="SigningFingerprintText" Tag="DYNAMIC_NO_I18N" Text="…" FontFamily="Consolas" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
-            <TextBlock x:Name="SigningStatusText" Tag="DYNAMIC_NO_I18N" Text="" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"/>
-            <WrapPanel HorizontalAlignment="Right">
-              <Button x:Name="SaveSigningKeyButton" Content="💾 Zapisz kopię klucza" Click="SaveSigningKeyBackup_Click" Style="{StaticResource IconActionButton}" Margin="0,0,6,6"/>
-              <Button x:Name="ReadSigningKeyButton" Content="📥 Wczytaj klucz" Click="ReadSigningKeyBackup_Click" Style="{StaticResource IconActionButton}" Margin="0,0,0,6"/>
-            </WrapPanel>
-          </StackPanel>
-        </Border>
-      </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Prawa kolumna: gotowość do budowania i zbudowane paczki stron. -->
+      <ScrollViewer x:Name="SideScroll" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+        <StackPanel Margin="6,0,20,16">
+
+          <Border Style="{StaticResource SectionCard}">
+            <StackPanel>
+              <TextBlock Text="GOTOWOŚĆ" Style="{StaticResource SectionTitle}"/>
+              <DockPanel Margin="0,10,0,0">
+                <TextBlock x:Name="ReadinessIcon" Tag="DYNAMIC_NO_I18N" Text="…" FontSize="19" FontWeight="Bold" Foreground="{StaticResource Muted}" Width="26" VerticalAlignment="Top"/>
+                <StackPanel>
+                  <TextBlock x:Name="ReadinessHeadline" Tag="DYNAMIC_NO_I18N" Text="…" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="ReadinessHint" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+              <StackPanel x:Name="ReadinessRows" Margin="0,10,0,0"/>
+
+              <!-- Podpis paczek: odcisk klucza Ed25519 organizatora i kopia klucza (PackageSigningView). -->
+              <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,2,0,0">
+                <StackPanel>
+                  <DockPanel>
+                    <TextBlock x:Name="SigningRowGlyph" Tag="DYNAMIC_NO_I18N" Text="…" Width="20" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource Muted}"/>
+                    <TextBlock Text="Podpis paczek" Width="112" FontSize="12" Foreground="{StaticResource Muted}"/>
+                    <TextBlock x:Name="SigningRowValue" Tag="DYNAMIC_NO_I18N" Text="…" FontFamily="Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Accent}" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
+                  <TextBlock x:Name="SigningStatusText" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="20,4,0,8"/>
+                  <WrapPanel Margin="20,0,0,0">
+                    <Button x:Name="SaveSigningKeyButton" Content="💾 Kopia klucza" Style="{StaticResource SecondaryButton}" Click="SaveSigningKeyBackup_Click" Margin="0,0,6,6" ToolTip="Zapisuje klucz podpisu do pliku .fthkey chronionego hasłem."/>
+                    <Button x:Name="ReadSigningKeyButton" Content="📥 Wczytaj klucz" Style="{StaticResource SecondaryButton}" Click="ReadSigningKeyBackup_Click" Margin="0,0,0,6" ToolTip="Wczytuje klucz z kopii .fthkey, np. z innego komputera."/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Button x:Name="BuildAllButton" Style="{StaticResource PrimaryButton}" Click="BuildAll_Click" Margin="0,10,0,0" HorizontalAlignment="Stretch" ToolTip="Buduje paczki wszystkich stron z tego, co widać na ekranie.">
+                <TextBlock x:Name="BuildAllButtonText" Tag="DYNAMIC_NO_I18N" Text="⚡ Zbuduj paczki" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource DarkText}"/>
+              </Button>
+              <TextBlock x:Name="BuildAllCaption" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              <TextBlock x:Name="BuildResultText" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource SectionCard}">
+            <StackPanel>
+              <TextBlock Text="PACZKI STRON" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Rozdaj paczkę przez Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 z kodem QR." Style="{StaticResource SectionHint}"/>
+              <StackPanel x:Name="SidePackagesRows"/>
+              <TextBlock x:Name="WifiServerText" Tag="DYNAMIC_NO_I18N" Text="" FontSize="11.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              <Button Content="📂 Otwórz folder paczek" Style="{StaticResource LinkButton}" Click="OpenPackagesFolder_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
   </ScrollViewer>
 </Window>

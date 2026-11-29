@@ -12,13 +12,12 @@ using Microsoft.Win32;
 namespace FieldTakHub.Builder.Services
 {
     /// <summary>
-    /// Karta „Podpis paczek” w prawej kolumnie generatora paczek (etap 4): odcisk klucza, którym Builder podpisuje
-    /// paczki stron, oraz kopia klucza (.fthkey, chroniona hasłem) — żeby drugi komputer organizatora albo Windows
-    /// po reinstalacji podpisywał paczki tym samym kluczem. Elementy karty są w MainWindow.xaml.
+    /// Podpis paczek w generatorze paczek: odcisk klucza, którym Builder podpisuje paczki stron (od etapu 5 — wiersz
+    /// „Podpis paczek” w karcie „Gotowość”), oraz kopia klucza (.fthkey, chroniona hasłem) — żeby drugi komputer
+    /// organizatora albo Windows po reinstalacji podpisywał paczki tym samym kluczem. Elementy są w MainWindow.xaml.
     /// </summary>
     internal static class PackageSigningView
     {
-        private const string NoI18n = "DYNAMIC_NO_I18N";
         private const string Caption = "Field TAK Hub Builder";
         private const int MinPasswordLength = 10; // to samo minimum co SigningKeyService (FTH-KEY-001)
 
@@ -63,28 +62,42 @@ namespace FieldTakHub.Builder.Services
             }
         }
 
+        private static readonly FontFamily FingerprintFont = new FontFamily("Consolas");
+        private static readonly FontFamily TextFont = new FontFamily("Segoe UI");
+
+        /// <summary>Wiersz „Podpis paczek” w karcie „Gotowość” (etap 5): znak stanu, odcisk klucza i krótka podpowiedź.</summary>
         private static void Render(Window? win)
         {
             if (win == null) return;
             bool en = BuilderShell.IsEnglish;
-            if (win.FindName("SigningFingerprintText") is TextBlock fp)
+            bool hasKey = _fingerprint != null || _problem != null;
+            var level = PackageSignatureSpec.RowLevel(hasKey, _problem);
+            string details = PackageSignatureSpec.CardStatus(hasKey, _problem, en)
+                + (_fingerprint != null
+                    ? "\n\n" + (en ? "Full key fingerprint (SHA-256 of the public key):\n" : "Pełny odcisk klucza (SHA-256 klucza publicznego):\n") + _fingerprint
+                    : "");
+            if (win.FindName("SigningRowGlyph") is TextBlock glyph)
             {
-                fp.Tag = NoI18n;
-                fp.Text = _fingerprint != null ? PackageSignatureSpec.ShortFingerprint(_fingerprint) : "—";
-                BuilderShell.SetLiveToolTip(fp, _fingerprint != null
-                    ? (en ? "Full key fingerprint (SHA-256 of the public key):\n" : "Pełny odcisk klucza (SHA-256 klucza publicznego):\n") + _fingerprint
-                    : (en ? "No key on this computer yet." : "Na tym komputerze nie ma jeszcze klucza."));
+                glyph.Text = level == StatusLevel.Ok ? "✓" : level == StatusLevel.Warning ? "!" : "○";
+                glyph.Foreground = TacticalConfigPanel.LevelForeground(level);
+            }
+            if (win.FindName("SigningRowValue") is TextBlock value)
+            {
+                value.Text = PackageSignatureSpec.RowValue(_fingerprint, hasKey, _problem, en);
+                value.FontFamily = _fingerprint != null ? FingerprintFont : TextFont;
+                value.Foreground = _fingerprint != null ? TacticalConfigPanel.BrushAccent : TacticalConfigPanel.LevelForeground(level);
+                BuilderShell.SetLiveToolTip(value, details);
             }
             if (win.FindName("SigningStatusText") is TextBlock status)
             {
-                status.Tag = NoI18n;
-                status.Text = PackageSignatureSpec.CardStatus(_fingerprint != null || _problem != null, _problem, en);
+                status.Text = PackageSignatureSpec.RowHint(hasKey, _problem, en);
+                BuilderShell.SetLiveToolTip(status, details);
             }
         }
 
         // ------------------------------------------------------------------ kopia klucza
 
-        /// <summary>„💾 Zapisz kopię klucza”: hasło, miejsce zapisu, plik .fthkey. Bez klucza Builder najpierw go tworzy.</summary>
+        /// <summary>„💾 Kopia klucza”: hasło, miejsce zapisu, plik .fthkey. Bez klucza Builder najpierw go tworzy.</summary>
         public static async void SaveBackup(Window win)
         {
             bool en = BuilderShell.IsEnglish;

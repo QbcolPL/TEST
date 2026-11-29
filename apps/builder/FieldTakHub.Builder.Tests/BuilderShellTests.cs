@@ -204,7 +204,7 @@ public class PackageStatusTests
     {
         var status = PackageStatusSpec.Build(Array.Empty<SourceFileEntry>(), TwoSides, english: false, CultureInfo.InvariantCulture);
         Assert.Equal(StatusLevel.Ok, status.Level);
-        Assert.Equal("Gotowa do generowania", status.Headline);
+        Assert.Equal("Gotowe do zbudowania", status.Headline);
         Assert.Equal("2 · BLUFOR, OPFOR", status.Rows.Single(r => r.Label == "Strony konfliktu").Value);
         Assert.Equal(StatusLevel.Info, status.Rows.Single(r => r.Label == "ATAK (APK)").Level);
         Assert.Equal("brak", status.Rows.Single(r => r.Label == "Mapy offline").Value);
@@ -295,26 +295,6 @@ public class PackageStatusTests
     public void SizesUseBinaryUnits(long bytes, string expected)
     {
         Assert.Equal(expected, PackageStatusSpec.SizeText(bytes, CultureInfo.InvariantCulture));
-    }
-
-    [Fact]
-    public void LatestPackageIsTheNewestFile()
-    {
-        var now = new DateTime(2026, 11, 25, 15, 0, 0);
-        var packages = new[]
-        {
-            new BuiltPackageEntry("C:\\gra\\out\\BLUFOR\\GRA_BLUFOR.ftak", 2 * 1024 * 1024, new DateTime(2026, 11, 25, 14, 32, 0)),
-            new BuiltPackageEntry("C:\\gra\\out\\OPFOR\\GRA_OPFOR.ftak", 1024 * 1024, new DateTime(2026, 11, 25, 14, 31, 0)),
-            new BuiltPackageEntry("C:\\gra\\out\\STARE\\GRA.ftak", 1024, new DateTime(2026, 11, 20, 9, 0, 0))
-        };
-        var text = LatestPackagesSpec.Describe(packages, now, english: false, CultureInfo.InvariantCulture);
-        Assert.Equal("GRA_BLUFOR.ftak", text.Title);
-        Assert.Equal("C:\\gra\\out\\BLUFOR", text.Folder);
-        Assert.Equal("2 MB · dziś 14:32 · 2 inne paczki", text.Detail);
-
-        var none = LatestPackagesSpec.Describe(Array.Empty<BuiltPackageEntry>(), now, english: false);
-        Assert.Equal("— jeszcze nie zbudowano —", none.Title);
-        Assert.Contains("out\\<STRONA>\\", none.Folder);
     }
 
     [Fact]

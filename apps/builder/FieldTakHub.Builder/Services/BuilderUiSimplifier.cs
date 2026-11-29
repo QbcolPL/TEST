@@ -93,6 +93,11 @@ namespace FieldTakHub.Builder.Services
                 // Upewnij się, że wspólny folder source/ ma strukturę (apk, plugins, datapackage, maps, certs, factions)
                 BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
 
+                // Rozkaz OPORD każdej strony powstaje przed zapisem na dysk: plik rozkazu nowej strony w source\factions\
+                // jest od razu w paczce i w jej skrócie wejścia, a nie dopiero po następnym zapisie projektu.
+                foreach (var side in TacticalConfigPanel.GetConfiguredFactions())
+                    OpordBuilderManager.GetOrCreateModel(side.Name);
+
                 // Zapisz aktualny stan wszystkich rozkazów OPORD do folderów frakcji
                 OpordBuilderManager.SaveAllOpordsToDisk(win);
 
@@ -129,16 +134,20 @@ namespace FieldTakHub.Builder.Services
                 string lastBuiltFtakPath = "";
                 string lastBuiltFactionFolder = "";
                 CleanFactionProfileModel lastBuiltFaction = null;
-                int totalIncludedFiles = 0;
-                int totalScannedApks = 0;
+                int builtCount = 0;
                 string signedFingerprint = null;
                 string signingProblem = null;
+
+                // Skrót ustawień i plików, z których powstaje paczka strony (etap 5) — po nim karta „Paczki stron” pozna,
+                // że paczka jest nieaktualna. Ustawienia z ekranu (wątek UI), pliki z folderu source — w tle, raz dla wszystkich stron.
+                var settingsTexts = TacticalConfigPanel.PackageSettingsTexts(win);
 
                 await Task.Run(() =>
                 {
                     // Klucz organizatora do podpisu paczek (etap 4). Bez klucza paczki powstają jak dawniej — bez podpisu.
                     PackageSigner signer = PackageSigner.TryCreate(out string signerProblem);
                     if (signer == null) signingProblem = signerProblem;
+                    var sourceFiles = TacticalConfigPanel.ListSourceFiles(sourceDir);
 
                     foreach (var fac in targetFactions)
                     {
@@ -164,13 +173,13 @@ namespace FieldTakHub.Builder.Services
                         File.WriteAllText(Path.Combine(factionOutDir, "OPORD_" + safeFac + ".html"), opordHtml, Encoding.UTF8);
                         File.WriteAllText(Path.Combine(factionOutDir, "opord_" + safeFac.ToLowerInvariant() + ".json"), opordJson, Encoding.UTF8);
 
-                        var buildRes = WriteSingleAuditedFactionFtakArchive(ftakPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer);
+                        string buildInput = TacticalConfigPanel.PackageInputFingerprint(settingsTexts, fac.Name, sourceFiles);
+                        var buildRes = WriteSingleAuditedFactionFtakArchive(ftakPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer, buildInput);
                         ServedFtakPathsByFaction[fac.Name] = ftakPath;
                         lastBuiltFtakPath = ftakPath;
                         lastBuiltFactionFolder = factionOutDir;
                         lastBuiltFaction = fac;
-                        totalIncludedFiles += buildRes.AssetsCount;
-                        totalScannedApks = buildRes.ApkRequirementsCount;
+                        builtCount++;
                         if (buildRes.Fingerprint != null) signedFingerprint = buildRes.Fingerprint;
                         if (!string.IsNullOrEmpty(buildRes.SignProblem)) signingProblem ??= buildRes.SignProblem;
                     }
@@ -183,19 +192,9 @@ namespace FieldTakHub.Builder.Services
 
                 if (lastBuiltFaction != null)
                 {
-                    string otsLabel = string.IsNullOrWhiteSpace(lastBuiltFaction.OtsHost) ? "Off-Grid Mesh" : lastBuiltFaction.OtsHost;
-                    string signLabel = signedFingerprint != null && signingProblem == null
-                        ? BuilderI18n.T("Podpis: klucz ", "Signature: key ") + Shell.PackageSignatureSpec.ShortFingerprint(signedFingerprint)
-                        : BuilderI18n.T("BEZ PODPISU", "UNSIGNED");
-                    string msg = BuilderI18n.T(
-                        "✓ Zbudowano: out\\" + TacticalConfigPanel.SanitizeFileName(lastBuiltFaction.Name).ToUpperInvariant() + "\\" + Path.GetFileName(lastBuiltFtakPath) +
-                        "  |  OTS: " + otsLabel + "  |  Kanały radiowe: " + lastBuiltFaction.VoiceChannels.Count +
-                        "  |  Zasoby (Mapy/OPORD/DataPkg): " + totalIncludedFiles + "  |  Profil wersji APK: " + totalScannedApks,
-                        "✓ Built: out\\" + TacticalConfigPanel.SanitizeFileName(lastBuiltFaction.Name).ToUpperInvariant() + "\\" + Path.GetFileName(lastBuiltFtakPath) +
-                        "  |  OTS: " + otsLabel + "  |  Voice channels: " + lastBuiltFaction.VoiceChannels.Count +
-                        "  |  Assets (Maps/OPORD/DataPkg): " + totalIncludedFiles + "  |  APK version profiles: " + totalScannedApks)
-                        + "  |  " + signLabel;
-                    onStatusUpdated?.Invoke(msg);
+                    string packageRelative = "out\\" + TacticalConfigPanel.SanitizeFileName(lastBuiltFaction.Name).ToUpperInvariant() + "\\" + Path.GetFileName(lastBuiltFtakPath);
+                    onStatusUpdated?.Invoke(Shell.BuildResultSpec.Message(builtCount, lastBuiltFaction.Name, packageRelative,
+                        signingProblem == null ? signedFingerprint : null, BuilderShell.IsEnglish));
                 }
 
                 if (signingProblem != null && lastBuiltFaction != null)
@@ -227,7 +226,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>
-        /// Uwagi do ustawień stron przed budowaniem (te same reguły co karta „Status paczki”). Błąd blokujący —
+        /// Uwagi do ustawień stron przed budowaniem (te same reguły co karta „Gotowość”). Błąd blokujący —
         /// np. dwie strony z tą samą nazwą, które nadpisałyby sobie paczki — przerywa budowanie. Pozostałe uwagi
         /// (np. brak klucza kanału: paczka dostałaby publiczny klucz Meshtastic) — pytanie, czy budować mimo to.
         /// </summary>
@@ -409,6 +408,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <param name="signer">Klucz organizatora; null — paczka bez podpisu (jak przed etapem 4).</param>
+        /// <param name="buildInput">Skrót ustawień i plików strony (PackageInputSpec, etap 5) do config.json; null — bez niego.</param>
         private static FactionArchiveResult WriteSingleAuditedFactionFtakArchive(
             string ftakZipPath,
             string eventName,
@@ -417,14 +417,15 @@ namespace FieldTakHub.Builder.Services
             OpordParagraphModel opordModel,
             string opordHtml,
             string opordJson,
-            PackageSigner signer)
+            PackageSigner signer,
+            string buildInput)
         {
-            var result = WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer);
+            var result = WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, signer, buildInput);
             if (signer == null || result.SignProblem == null) return result;
 
             // Podpis się nie udał: paczka nie może zapowiadać w config.json klucza, którego podpisu w niej nie ma
             // (telefon uznałby ją za podrobioną). Zapisz ją jeszcze raz — bez podpisu i bez bloku „security”.
-            return WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, null) with { SignProblem = result.SignProblem };
+            return WriteFactionArchive(ftakZipPath, eventName, fac, sourceDir, opordModel, opordHtml, opordJson, null, buildInput) with { SignProblem = result.SignProblem };
         }
 
         private static FactionArchiveResult WriteFactionArchive(
@@ -435,7 +436,8 @@ namespace FieldTakHub.Builder.Services
             OpordParagraphModel opordModel,
             string opordHtml,
             string opordJson,
-            PackageSigner signer)
+            PackageSigner signer,
+            string buildInput)
         {
             if (File.Exists(ftakZipPath)) File.Delete(ftakZipPath);
 
@@ -547,16 +549,18 @@ namespace FieldTakHub.Builder.Services
                     ["publisherFingerprintSha256"] = signer.Fingerprint
                 };
             }
+            if (!string.IsNullOrEmpty(buildInput))
+            {
+                // Skrót tego, z czego powstała paczka (etap 5). Builder porównuje go z ekranem w karcie „Paczki stron”;
+                // telefon go pomija.
+                rootJson[Shell.PackageInputSpec.JsonKey] = buildInput;
+            }
 
             string jsonFormatted = rootJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             byte[] jsonBytes = Encoding.UTF8.GetBytes(jsonFormatted);
 
             int includedAssetsCount = 0;
             string facSlug = TacticalConfigPanel.SanitizeFileName(fac.Name).ToLowerInvariant();
-            string facSpecificDir = Path.Combine(sourceDir, "factions", facSlug);
-            bool hasFactionSpecificVectors = Directory.Exists(facSpecificDir) &&
-                Directory.GetFiles(facSpecificDir, "*.*", SearchOption.AllDirectories)
-                    .Any(f => f.EndsWith(".kmz", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gpx", StringComparison.OrdinalIgnoreCase));
 
             using var fs = new FileStream(ftakZipPath, FileMode.CreateNew, FileAccess.Write);
             using var zip = new ZipArchive(fs, ZipArchiveMode.Create, false, Encoding.UTF8);
@@ -572,31 +576,21 @@ namespace FieldTakHub.Builder.Services
             writer.Add("opord.json", Encoding.UTF8.GetBytes(opordJson), CompressionLevel.Optimal);
             includedAssetsCount += 2;
 
-            // 3. Spakuj pliki ze wspólnego folderu source/ (apk, plugins, datapackage, maps, certs) oraz dedykowanego source/factions/<strona>/
+            // 3. Spakuj pliki ze wspólnego folderu source/ (apk, plugins, datapackage, maps, certs) oraz dedykowanego source/factions/<strona>/.
+            //    Reguły wyboru plików są w PackageInputSpec.Includes — tych samych używa karta „Paczki stron” (etap 5):
+            //    lista rozszerzeń jak w karcie „Pliki wspólne”, z factions/ tylko folder tej strony (izolacja stron),
+            //    a strona z własnymi nakładkami .kmz / .gpx nie bierze wspólnych spoza maps/ i datapackage/.
             if (Directory.Exists(sourceDir))
             {
                 var allSourceFiles = Directory.GetFiles(sourceDir, "*.*", SearchOption.AllDirectories);
-                foreach (string filePath in allSourceFiles)
+                var relativePaths = allSourceFiles.Select(f => Path.GetRelativePath(sourceDir, f).Replace('\\', '/').TrimStart('/')).ToList();
+                bool hasFactionSpecificVectors = Shell.PackageInputSpec.SideHasOwnVectors(relativePaths, facSlug);
+                for (int i = 0; i < allSourceFiles.Length; i++)
                 {
+                    string filePath = allSourceFiles[i];
+                    string relPath = relativePaths[i];
+                    if (!Shell.PackageInputSpec.Includes(relPath, facSlug, hasFactionSpecificVectors)) continue;
                     string ext = Path.GetExtension(filePath).ToLowerInvariant();
-                    // Ta sama lista rozszerzeń co karta „Status paczki” i plik pomocy w folderze source.
-                    if (!Shell.PackageStatusSpec.PackagedExtensions.Contains(ext)) continue;
-
-                    string relPath = Path.GetRelativePath(sourceDir, filePath).Replace('\\', '/').TrimStart('/');
-                    string relLower = relPath.ToLowerInvariant();
-
-                    // Izolacja Fog of War: pomiń zasoby innych stron konfliktu!
-                    if (relLower.StartsWith("factions/"))
-                    {
-                        string[] parts = relLower.Split('/');
-                        if (parts.Length >= 2 && parts[1] != facSlug)
-                            continue;
-                    }
-                    else
-                    {
-                        if (hasFactionSpecificVectors && (ext == ".kmz" || ext == ".gpx") && !relLower.StartsWith("maps/") && !relLower.StartsWith("datapackage/"))
-                            continue;
-                    }
 
                     // Ta sama nazwa już jest w paczce (np. opord.html w folderze source) — zostaje plik Buildera.
                     if (!writer.CanAdd(relPath)) continue;
@@ -990,9 +984,6 @@ namespace FieldTakHub.Builder.Services
         private static readonly HashSet<int> AttachedWindows = new HashSet<int>();
         private static bool _isApplyingSimplification;
 
-        private static Border _activeFactionHubBanner;
-        private static TextBlock _auditStatusLabel;
-
         public static void Attach(Window win)
         {
             if (win == null) return;
@@ -1007,8 +998,6 @@ namespace FieldTakHub.Builder.Services
             win.ContentRendered += (_, __) => EnforceSimplification(win);
             // [CLEAN_V34] LayoutUpdated removed
             win.Closed += (_, __) => CleanFactionPackageEngine.StopPcFtakHttpServer();
-
-            BuilderI18n.LanguageChanged += _ => RebuildActiveFactionBannerTexts();
 
             _ = win.Dispatcher.BeginInvoke(new Action(() => EnforceSimplification(win)), DispatcherPriority.Loaded);
             _ = win.Dispatcher.BeginInvoke(new Action(() => EnforceSimplification(win)), DispatcherPriority.Background);
@@ -1028,7 +1017,6 @@ namespace FieldTakHub.Builder.Services
                 if (factionsSection == null) return;
 
                 InjectOpordTabAndLanguageToggle(win, GetAllVisualDescendants(win).ToList());
-                InjectOrUpdateActiveFactionAuditBar(win, factionsSection);
 
                 if (string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1093,212 +1081,6 @@ namespace FieldTakHub.Builder.Services
             {
                 opordOverlay.Visibility = Visibility.Collapsed;
             }
-        }
-
-        // =========================================================================
-        // 6. ZINTEGROWANY PASEK AKTYWNEJ STRONY (.FTAK v3.0 + SOURCE/APK + OPORD)
-        // =========================================================================
-        private static TextBlock _bannerTitleBlock;
-        private static TextBlock _bannerDescBlock;
-        private static Button _btnShowActiveQr;
-        private static Button _btnOpenSourceDir;
-        private static Button _btnBuildAllFactions;
-        private static TextBlock _serverStatusLabel;
-        private static DispatcherTimer _serverStatusTimer;
-
-        private static void RefreshServerStatusLabel()
-        {
-            if (_serverStatusLabel == null) return;
-            if (!CleanFactionPackageEngine.IsPcServerRunning)
-            {
-                _serverStatusLabel.Visibility = Visibility.Collapsed;
-                return;
-            }
-            string address = CleanFactionPackageEngine.CurrentLanAddress() ?? "127.0.0.1";
-            string url = "http://" + address + ":" + CleanFactionPackageEngine.PcServerPort;
-            int downloads = CleanFactionPackageEngine.TotalDownloads;
-            _serverStatusLabel.Text = BuilderI18n.T(
-                "\uD83D\uDCE1 Serwer Wi-Fi paczek dzia\u0142a: " + url + "  \u00B7  pobrania: " + downloads + "  \u00B7  wy\u0142\u0105czysz go w oknie \u201ERozdaj paczk\u0119\u201D albo zamykaj\u0105c Buildera.",
-                "\uD83D\uDCE1 Package Wi-Fi server is running: " + url + "  \u00B7  downloads: " + downloads + "  \u00B7  stop it in the hand-out window or by closing Builder.");
-            _serverStatusLabel.Visibility = Visibility.Visible;
-        }
-
-        private static void InjectOrUpdateActiveFactionAuditBar(Window win, FrameworkElement factionGeneratorRoot)
-        {
-            Panel targetParent = factionGeneratorRoot as Panel;
-            if (targetParent == null && factionGeneratorRoot is Border b && b.Child is Panel p)
-                targetParent = p;
-            if (targetParent == null)
-                targetParent = VisualTreeHelper.GetParent(factionGeneratorRoot) as Panel;
-            if (targetParent == null) return;
-
-            if (_activeFactionHubBanner != null && targetParent.Children.Contains(_activeFactionHubBanner)) return;
-
-            _activeFactionHubBanner = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(11, 27, 34)),
-                BorderBrush = TacticalConfigPanel.BrushAccent,
-                BorderThickness = new Thickness(2),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(14, 12, 14, 12),
-                Margin = new Thickness(0, 0, 0, 12)
-            };
-
-            var stack = new StackPanel();
-
-            _bannerTitleBlock = new TextBlock
-            {
-                Foreground = TacticalConfigPanel.BrushAccent,
-                FontWeight = FontWeights.Bold,
-                FontSize = 14,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            stack.Children.Add(_bannerTitleBlock);
-
-            _bannerDescBlock = new TextBlock
-            {
-                Foreground = TacticalConfigPanel.BrushMutedText,
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            stack.Children.Add(_bannerDescBlock);
-
-            var controlsRow = new Grid();
-            controlsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            controlsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            controlsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _btnShowActiveQr = new Button
-            {
-                Height = 36,
-                Margin = new Thickness(0, 0, 8, 0),
-                Background = new SolidColorBrush(Color.FromRgb(22, 54, 66)),
-                Foreground = Brushes.White,
-                BorderBrush = TacticalConfigPanel.BrushAccent,
-                BorderThickness = new Thickness(1.4),
-                FontWeight = FontWeights.Bold,
-                FontSize = 11.5,
-                Cursor = Cursors.Hand
-            };
-            _btnShowActiveQr.Click += async (_, __) =>
-            {
-                await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(
-                    win, null, openDistributionAfter: true,
-                    msg => { if (_auditStatusLabel != null) _auditStatusLabel.Text = msg; });
-            };
-            Grid.SetColumn(_btnShowActiveQr, 0);
-            controlsRow.Children.Add(_btnShowActiveQr);
-
-            _btnOpenSourceDir = new Button
-            {
-                Height = 36,
-                Margin = new Thickness(0, 0, 8, 0),
-                Background = new SolidColorBrush(Color.FromRgb(38, 34, 16)),
-                Foreground = new SolidColorBrush(Color.FromRgb(250, 208, 44)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(250, 208, 44)),
-                BorderThickness = new Thickness(1.4),
-                FontWeight = FontWeights.Bold,
-                FontSize = 11.5,
-                Cursor = Cursors.Hand
-            };
-            _btnOpenSourceDir.Click += (_, __) =>
-            {
-                BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
-                string src = TacticalConfigPanel.GetPrimarySourceDirectory(win);
-                TacticalConfigPanel.TryOpenFolderInExplorer(src);
-            };
-            Grid.SetColumn(_btnOpenSourceDir, 1);
-            controlsRow.Children.Add(_btnOpenSourceDir);
-
-            _btnBuildAllFactions = new Button
-            {
-                Height = 36,
-                Margin = new Thickness(0),
-                Background = TacticalConfigPanel.BrushButtonAccent,
-                Foreground = TacticalConfigPanel.BrushDarkFg,
-                BorderBrush = TacticalConfigPanel.BrushAccent,
-                BorderThickness = new Thickness(1.4),
-                FontWeight = FontWeights.Bold,
-                FontSize = 11.5,
-                Cursor = Cursors.Hand
-            };
-            _btnBuildAllFactions.Click += async (_, __) =>
-            {
-                await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(
-                    win, null, openDistributionAfter: false,
-                    msg => { if (_auditStatusLabel != null) _auditStatusLabel.Text = msg; });
-            };
-            Grid.SetColumn(_btnBuildAllFactions, 2);
-            controlsRow.Children.Add(_btnBuildAllFactions);
-
-            stack.Children.Add(controlsRow);
-
-            _auditStatusLabel = new TextBlock
-            {
-                Foreground = new SolidColorBrush(Color.FromRgb(46, 204, 113)),
-                FontSize = 10.5,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 8, 0, 0)
-            };
-            stack.Children.Add(_auditStatusLabel);
-
-            // Stan serwera Wi-Fi poza oknem „Rozdaj paczkę”: plakaty z kodem Wi-Fi działają, dopóki ten serwer działa.
-            _serverStatusLabel = new TextBlock
-            {
-                Foreground = TacticalConfigPanel.BrushAccent,
-                FontSize = 10.5,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 4, 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-                Visibility = Visibility.Collapsed
-            };
-            stack.Children.Add(_serverStatusLabel);
-            if (_serverStatusTimer == null)
-            {
-                _serverStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-                _serverStatusTimer.Tick += (_, __) => RefreshServerStatusLabel();
-                _serverStatusTimer.Start();
-            }
-
-            RebuildActiveFactionBannerTexts();
-
-            _activeFactionHubBanner.Child = stack;
-            targetParent.Children.Insert(0, _activeFactionHubBanner);
-        }
-
-        private static void RebuildActiveFactionBannerTexts()
-        {
-            if (_bannerTitleBlock != null)
-            {
-                _bannerTitleBlock.Text = BuilderI18n.T(
-                    "\uD83C\uDFAF Generator paczek .ftak",
-                    "\uD83C\uDFAF .ftak Package Generator");
-            }
-            if (_bannerDescBlock != null)
-            {
-                _bannerDescBlock.Text = BuilderI18n.T(
-                    "Ka\u017Cda strona konfliktu dostaje w\u0142asn\u0105 paczk\u0119 w folderze out\\<STRONA>\\. Pliki z folderu source (APK, mapy, nak\u0142adki) trafiaj\u0105 do paczek wszystkich stron, a nak\u0142adki z source\\factions\\<strona>\\ \u2014 tylko do paczki swojej strony.",
-                    "Each faction gets its own package in out\\<FACTION>\\. Files from the source folder (APKs, maps, overlays) go into every faction's package; overlays from source\\factions\\<faction>\\ only into that faction's package.");
-            }
-            if (_btnShowActiveQr != null)
-            {
-                _btnShowActiveQr.Content = BuilderI18n.T("\uD83D\uDCE4 Rozdaj paczki", "\uD83D\uDCE4 Hand out packages");
-                _btnShowActiveQr.ToolTip = BuilderI18n.T(
-                    "Buduje paczki wszystkich stron z tego, co wida\u0107 na ekranie, i otwiera okno rozdawania: Wi-Fi z tego komputera, link z chmury, plik albo plakat A4.",
-                    "Builds every faction's package from what is on screen and opens the hand-out window: Wi-Fi from this computer, a cloud link, the file or an A4 poster.");
-            }
-            RefreshServerStatusLabel();
-            if (_btnOpenSourceDir != null)
-                _btnOpenSourceDir.Content = BuilderI18n.T("\uD83D\uDCC2 Wsp\u00F3lny folder Stron", "\uD83D\uDCC2 Shared Factions Folder");
-            if (_btnBuildAllFactions != null)
-            {
-                _btnBuildAllFactions.Content = BuilderI18n.T("\u26A1 Buduj Wszystkie Strony", "\u26A1 Build All Factions");
-                _btnBuildAllFactions.ToolTip = BuilderI18n.T(
-                    "Buduje paczki wszystkich stron z tego, co wida\u0107 na ekranie, i otwiera folder ostatniej paczki. Serwera Wi-Fi nie uruchamia.",
-                    "Builds every faction's package from what is on screen and opens the folder of the last one. Does not start the Wi-Fi server.");
-            }
-            // Bez komunikatu \u201E\u2713 Struktura gotowa\u201D na starcie \u2014 pasek m\u00F3wi tylko to, co si\u0119 naprawd\u0119 sta\u0142o (wynik budowania).
         }
 
         private static IEnumerable<DependencyObject> GetAllVisualDescendants(DependencyObject root)

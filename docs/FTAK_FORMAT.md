@@ -57,12 +57,19 @@ Z folderu `source` do paczki trafiają tylko pliki `.apk`, `.zip`, `.mbtiles`, `
                           "requiredVersion": "5.6.0", "bundledZipPath": "apk/ATAK-CIV-5.6.0.apk", "sha256Short": "…", "fileSizeBytes": 0 } ],
   "OpordSummary": { "operationNumber": "…", "missionStatement": "…" },
   "factions": [ { "Name": "BLUFOR", "…": "te same pola strony jeszcze raz" } ],
-  "security": { "hash": "SHA-256", "signature": "Ed25519", "publisherFingerprintSha256": "<64 znaki hex>" }
+  "security": { "hash": "SHA-256", "signature": "Ed25519", "publisherFingerprintSha256": "<64 znaki hex>" },
+  "buildInputSha256": "<64 znaki hex>"
 }
 ```
 
 `neverExpires` jest `true`, gdy ważność paczki to 0 h; wtedy `expiresAt` leży 100 lat w przyszłości. Blok `security`
 ma tylko paczka podpisana.
+
+`buildInputSha256` (od etapu 5) — skrót SHA-256 tego, z czego Builder zbudował paczkę: nazwy wydarzenia, ważności,
+ustawień strony, rozkazu OPORD i plików strony z folderu `source` (opis w
+[`BUILDER_GENERATOR_PACZEK_ETAP5.md`](BUILDER_GENERATOR_PACZEK_ETAP5.md)). Builder porównuje go z ekranem i pokazuje
+w karcie „Paczki stron”, że paczka jest nieaktualna. Telefon go pomija; paczki bez tego pola (starsze) Builder
+oznacza „zbuduj ponownie”.
 
 Paczka zawiera klucz kanału Meshtastic strony (`Psk`, `ChannelUrl`) — rozdaje się ją tylko graczom tej strony.
 

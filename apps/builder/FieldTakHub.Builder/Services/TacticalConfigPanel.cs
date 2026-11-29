@@ -132,7 +132,7 @@ namespace FieldTakHub.Builder.Services
         }
     }
 
-    public static class TacticalConfigPanel
+    public static partial class TacticalConfigPanel
     {
 
         public static string PendingSidebarProjectPath = "";
@@ -229,7 +229,7 @@ namespace FieldTakHub.Builder.Services
 
         private static Style _darkComboBoxStyle, _darkComboBoxItemStyle;
         private static FrameworkElement _factionsCardElement;
-        private static WrapPanel _factionsWrapPanel;
+        private static StackPanel _factionsListPanel;
         private static Window _mainHostWindow;
         private static TextBox _cachedEventNameBox;
         private static bool _syncingValidity, _isRestoringSession, _isSessionInitialized, _closeConfirmed;
@@ -307,7 +307,7 @@ namespace FieldTakHub.Builder.Services
             return _factions.Select(f => (f.Name, f.ChannelName, f.ColorHex, f.Psk)).ToList();
         }
 
-        /// <summary>Strony konfliktu z adresem serwera TAK (pusty — tylko mesh) — karta „Status paczki”.</summary>
+        /// <summary>Strony konfliktu z adresem serwera TAK (pusty — tylko mesh) — karta „Gotowość”.</summary>
         internal static List<FactionStatusEntry> GetFactionStatusEntries()
         {
             EnsureDefaultFactions();
@@ -561,7 +561,7 @@ namespace FieldTakHub.Builder.Services
                         _factions.AddRange(loaded);
                         EnsureDefaultFactions();
                         SyncActiveFactionToDefaultModel();
-                        if (win != null && _factionsWrapPanel != null)
+                        if (win != null && _factionsListPanel != null)
                             RebuildWrappedFactionPanels(win);
                     }
                 }
@@ -992,7 +992,7 @@ namespace FieldTakHub.Builder.Services
                     Application.Current.Exit += (_, __) => SaveSessionStateAuto(win);
                 }
 
-                // Co 3,2 s: przegląd folderu source dla karty „Status paczki”. Gdy widać inny moduł (np. generator map), timer nic nie robi.
+                // Co 3,2 s: przegląd folderu source dla ekranu generatora paczek. Gdy widać inny moduł (np. generator map), timer nic nie robi.
                 _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(3200) };
                 _previewTimer.Tick += async (_, __) =>
                 {
@@ -1040,651 +1040,12 @@ namespace FieldTakHub.Builder.Services
             host.Children.Add(_factionsCardElement);
         }
 
-        /// <summary>Sekcja stron konfliktu (wraz z paskiem „Generator paczek .ftak”) albo null przed wstawieniem.</summary>
+        /// <summary>Karty stron konfliktu (sekcja „2. Strony konfliktu”) albo null przed wstawieniem.</summary>
         internal static FrameworkElement FactionsSectionElement => _factionsCardElement;
 
         public static async Task RefreshSourceSizeFromExternalAsync(Window win)
         {
             await ForceSizeUpdateAsync(win);
-        }
-
-        private static UIElement BuildWrappedFactionsSection(Window win)
-        {
-            EnsureDefaultFactions();
-            var wrapperStack = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Margin = new Thickness(0, 0, 0, 14),
-                Tag = "INJECTED_FACTIONS"
-            };
-
-            _factionsWrapPanel = new WrapPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
-            _factionsWrapPanel.SizeChanged += (_, e) => AdjustFactionCardsWidth(e.NewSize.Width);
-
-            wrapperStack.Children.Add(_factionsWrapPanel);
-            RebuildWrappedFactionPanels(win);
-            return wrapperStack;
-        }
-
-        private static void AdjustFactionCardsWidth(double availableWidth)
-        {
-            if (_factionsWrapPanel == null || availableWidth <= 100) return;
-            int columnsPerRow = availableWidth >= 1580 ? 3 : (availableWidth >= 880 ? 2 : 1);
-            double cardWidth = Math.Clamp(Math.Floor((availableWidth - (columnsPerRow * 14.0)) / columnsPerRow), 440.0, 680.0);
-            foreach (UIElement child in _factionsWrapPanel.Children)
-                if (child is FrameworkElement fe) fe.Width = cardWidth;
-        }
-
-        private static void RebuildWrappedFactionPanels(Window win)
-        {
-            if (_factionsWrapPanel == null) return;
-            EnsureDefaultFactions();
-            _factionsWrapPanel.Children.Clear();
-            for (int i = 0; i < _factions.Count; i++)
-                _factionsWrapPanel.Children.Add(BuildSingleFactionCard(win, _factions[i], i));
-            SyncActiveFactionToDefaultModel();
-            if (_factionsWrapPanel.ActualWidth > 100)
-                AdjustFactionCardsWidth(_factionsWrapPanel.ActualWidth);
-        }
-
-        private static Border CreateCornerIconButton(string symbol, Brush bgBrush, bool enabled, string tooltip, Action onClick)
-        {
-            var border = new Border
-            {
-                Width = 32,
-                Height = 28,
-                CornerRadius = new CornerRadius(6),
-                Background = enabled ? bgBrush : BrushSwitchOff,
-                BorderBrush = enabled ? Brushes.White : BrushTileBorder,
-                BorderThickness = new Thickness(1),
-                Cursor = enabled ? Cursors.Hand : Cursors.No,
-                ToolTip = tooltip,
-                Child = new TextBlock
-                {
-                    Text = symbol,
-                    Foreground = Brushes.White,
-                    FontSize = 17,
-                    FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, -2, 0, 0)
-                }
-            };
-            if (enabled) border.MouseLeftButtonDown += (_, e) => { e.Handled = true; onClick(); };
-            return border;
-        }
-
-        private static Border CreateSmallRedMinusButton(string tooltip, Action onClick)
-        {
-            var border = new Border
-            {
-                Width = 22,
-                Height = 23,
-                CornerRadius = new CornerRadius(4),
-                Background = BrushRedMinus,
-                BorderBrush = Brushes.White,
-                BorderThickness = new Thickness(1),
-                Cursor = Cursors.Hand,
-                ToolTip = tooltip,
-                Margin = new Thickness(3, 0, 0, 0),
-                Child = new TextBlock
-                {
-                    Text = "−",
-                    Foreground = Brushes.White,
-                    FontSize = 14,
-                    FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, -2, 0, 0)
-                }
-            };
-            border.MouseLeftButtonDown += (_, e) => { e.Handled = true; onClick(); };
-            return border;
-        }
-
-        /// <summary>
-        /// Karta jednej strony konfliktu. Zostało tylko to, co trafia do paczki, na plakat albo do programatora USB
-        /// (etap 1). Zniknęły pola, które niczego nie zmieniały w telefonie: liczby raportowania PLI i TCP timeout,
-        /// tryb, rola i model Meshtastic z czterema przełącznikami, ramka Gateway, przyciski „Save”, osobna ważność.
-        /// Rola płytki zostaje w programatorze USB, który ma własny wybór roli.
-        /// </summary>
-        private static UIElement BuildSingleFactionCard(Window win, FactionProfileModel fac, int index)
-        {
-            fac.VoiceChannels ??= new List<VoiceChannelModel>();
-            bool english = string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
-            bool IsEnglish() => string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
-
-            var outerCard = new Border
-            {
-                Width = 480,
-                Background = BrushCardBg,
-                BorderBrush = BrushAccent,
-                BorderThickness = new Thickness(1.5),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12),
-                Margin = new Thickness(0, 0, 12, 12),
-                Tag = "FACTION_PANEL_CARD"
-            };
-
-            var mainStack = new StackPanel();
-
-            Border SubCard(Brush border) => new Border
-            {
-                Background = BrushItemBg,
-                BorderBrush = border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(9),
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-            TextBlock SubTitle(string text, Brush foreground) => new TextBlock { Text = text, Foreground = foreground, FontWeight = FontWeights.Bold, FontSize = 11 };
-            TextBlock Note(string text) => new TextBlock { Text = text, Foreground = BrushMutedText, FontSize = 9, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 5) };
-            // Wiersz z wynikiem sprawdzenia pola (czerwony — problem, turkusowy — w porządku). Tekst powstaje już w bieżącym języku.
-            TextBlock CheckLine() => new TextBlock { Tag = "DYNAMIC_NO_I18N", FontSize = 9.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
-            void ShowCheck(TextBlock line, string problem, string okText = null)
-            {
-                if (!string.IsNullOrEmpty(problem))
-                {
-                    line.Text = "! " + problem;
-                    line.Foreground = BrushRedMinus;
-                    line.Visibility = Visibility.Visible;
-                }
-                else if (!string.IsNullOrEmpty(okText))
-                {
-                    line.Text = okText;
-                    line.Foreground = BrushAccent;
-                    line.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    line.Text = "";
-                    line.Visibility = Visibility.Collapsed;
-                }
-            }
-            Button SmallActBtn(string caption, Action action)
-            {
-                var b = new Button { Content = caption, Height = 24, Margin = new Thickness(0, 0, 4, 0), Background = BrushInputBg, Foreground = Brushes.White, BorderBrush = BrushInputBorder, BorderThickness = new Thickness(1), FontSize = 9.5, Cursor = Cursors.Hand };
-                b.Click += (_, __) => action();
-                return b;
-            }
-
-            // ── Nagłówek: dodaj stronę, nazwa, usuń stronę ──
-            var topCornerBar = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-            topCornerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            topCornerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            topCornerBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            string[] palette = { "#2ECC71", "#F5B82E", "#9B59B6", "#FF9F43", "#1FE0C5", "#E84393", "#A3CB38", "#00CEC9", "#54A0FF", "#FF6B6B", "#5F27CD", "#10AC84" };
-            var btnPlus = CreateCornerIconButton("+", BrushGreenPlus, true, "Dodaj nową stronę konfliktu", () =>
-            {
-                int nextNum = _factions.Count + 1;
-                while (_factions.Any(f => string.Equals(f.Name, nextNum == 3 ? "ORGA" : $"STRONA-{nextNum}", StringComparison.OrdinalIgnoreCase)))
-                    nextNum++;
-                string newName = nextNum == 3 ? "ORGA" : $"STRONA-{nextNum}";
-                string newCh = nextNum == 3 ? "ORGA-HQ" : $"TAK-CH{nextNum}";
-                var usedHexes = new HashSet<string>(_factions.Select(f => (f.ColorHex ?? "").Trim().ToUpperInvariant()), StringComparer.OrdinalIgnoreCase);
-                string hex = palette.FirstOrDefault(p => !usedHexes.Contains(p.ToUpperInvariant()));
-                if (string.IsNullOrEmpty(hex))
-                {
-                    var rng = new Random(Guid.NewGuid().GetHashCode());
-                    do { hex = $"#{rng.Next(45, 240):X2}{rng.Next(55, 240):X2}{rng.Next(45, 240):X2}"; } while (usedHexes.Contains(hex));
-                }
-                // Nowa strona: własny losowy klucz i pusta tabela kanałów głosowych (bez przykładowych częstotliwości).
-                _factions.Insert(index + 1, new FactionProfileModel
-                {
-                    Name = newName,
-                    ColorHex = hex,
-                    ChannelName = newCh,
-                    Psk = TacticalConfigModel.GenerateRandomBase64Psk(),
-                    PliStrategy = fac.PliStrategy,
-                    LoraRegion = fac.LoraRegion,
-                    LoraModemPreset = fac.LoraModemPreset,
-                    HopLimit = fac.HopLimit,
-                    OtsHost = fac.OtsHost,
-                    EmergencyPhone = fac.EmergencyPhone,
-                    VoiceChannels = new List<VoiceChannelModel>()
-                });
-                MarkDirty();
-                RebuildWrappedFactionPanels(win);
-            });
-            Grid.SetColumn(btnPlus, 0);
-            topCornerBar.Children.Add(btnPlus);
-
-            var centerStack = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var headerDot = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = BrushFromHex(fac.ColorHex, Color.FromRgb(38, 132, 255)), BorderBrush = Brushes.White, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-            var headerTitle = new TextBlock { Text = $"Strona konfliktu — {fac.Name}", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            centerStack.Children.Add(headerDot);
-            centerStack.Children.Add(headerTitle);
-            Grid.SetColumn(centerStack, 1);
-            topCornerBar.Children.Add(centerStack);
-
-            bool canRemove = _factions.Count > 1;
-            var btnMinus = CreateCornerIconButton("−", BrushRedMinus, canRemove, canRemove ? $"Usuń stronę {fac.Name}" : "Wymagana jest minimum 1 strona konfliktu", () =>
-            {
-                if (_factions.Count <= 1) return;
-                _factions.RemoveAt(index);
-                MarkDirty();
-                RebuildWrappedFactionPanels(win);
-            });
-            Grid.SetColumn(btnMinus, 2);
-            topCornerBar.Children.Add(btnMinus);
-            mainStack.Children.Add(topCornerBar);
-
-            // ── Nazwa, kolor, folder nakładek tej strony ──
-            var idCard = new Border { Background = BrushItemBg, BorderBrush = BrushTileBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 8) };
-            var idGrid = new UniformGrid { Columns = 3 };
-
-            var nameBox = (TextBox)TextCtrl(fac.Name, val =>
-            {
-                fac.Name = string.IsNullOrWhiteSpace(val) ? "STRONA" : val.Trim();
-                headerTitle.Text = $"Strona konfliktu — {fac.Name}";
-                MarkDirty();
-                SyncActiveFactionToDefaultModel();
-            });
-            nameBox.FontWeight = FontWeights.Bold;
-            idGrid.Children.Add(FieldBox("Nazwa strony:", nameBox));
-
-            var swatch = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(3), Background = BrushFromHex(fac.ColorHex, Color.FromRgb(38, 132, 255)), BorderBrush = Brushes.White, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
-            var cLbl = new TextBlock { Text = (fac.ColorHex ?? "").ToUpperInvariant(), Foreground = Brushes.White, FontSize = 10, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            var cStack = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            cStack.Children.Add(swatch); cStack.Children.Add(cLbl);
-            var colorBtn = new Button { Content = cStack, Height = 26, Background = BrushInputBg, BorderBrush = BrushAccent, BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
-            colorBtn.Click += (_, __) =>
-            {
-                string picked = ShowRgbColorPickerDialog(win, fac.Name, fac.ColorHex);
-                if (!string.IsNullOrEmpty(picked))
-                {
-                    fac.ColorHex = picked;
-                    swatch.Background = BrushFromHex(picked, Color.FromRgb(38, 132, 255));
-                    headerDot.Background = BrushFromHex(picked, Color.FromRgb(38, 132, 255));
-                    cLbl.Text = picked.ToUpperInvariant();
-                    MarkDirty();
-                    SyncActiveFactionToDefaultModel();
-                }
-            };
-            idGrid.Children.Add(FieldBox("Kolor (RGB):", colorBtn));
-
-            var btnKml = new Button
-            {
-                Content = $"📂 factions/{SanitizeFileName(fac.Name).ToLowerInvariant()}",
-                Height = 26,
-                Background = BrushInputBg,
-                Foreground = Brushes.White,
-                BorderBrush = BrushInputBorder,
-                BorderThickness = new Thickness(1),
-                FontSize = 9.5,
-                Cursor = Cursors.Hand,
-                ToolTip = "Folder nakładek (.kml, .kmz, .gpx), które trafią tylko do paczki tej strony."
-            };
-            btnKml.Click += async (_, __) =>
-            {
-                string srcDir = GetPrimarySourceDirectory(win);
-                string sl = SanitizeFileName(fac.Name).ToLowerInvariant();
-                await Task.Run(() => EnsureFactionFoldersInitialized(srcDir, new List<(string, string)> { (sl, fac.ColorHex) }));
-                TryOpenFolderInExplorer(Path.Combine(srcDir, "factions", sl));
-            };
-            idGrid.Children.Add(FieldBox("Nakładki tej strony:", btnKml));
-            idCard.Child = idGrid;
-            mainStack.Children.Add(idCard);
-
-            // ── ATAK: serwer TAK (adres i link rejestracji) oraz wysyłanie pozycji ──
-            var atakCard = SubCard(BrushTileBorder);
-            var atakStack = new StackPanel();
-            atakStack.Children.Add(SubTitle("ATAK — serwer TAK i wysyłanie pozycji", BrushAccent));
-            atakStack.Children.Add(Note("Serwer TAK jest opcjonalny — bez adresu i linku rejestracji telefon łączy się tylko przez sieć Meshtastic."));
-
-            var hostCheck = CheckLine();
-            var hostBox = (TextBox)TextCtrl(fac.OtsHost ?? "", v =>
-            {
-                fac.OtsHost = v.Trim();
-                ShowCheck(hostCheck, TakServerAddress.Describe(fac.OtsHost, IsEnglish()));
-            });
-            atakStack.Children.Add(FieldBox("Adres serwera (np. tak.example.org:8089):", hostBox));
-            atakStack.Children.Add(hostCheck);
-
-            var enrollCheck = CheckLine();
-            var enrollBox = (TextBox)TextCtrl(fac.EnrollmentUri ?? "", v =>
-            {
-                fac.EnrollmentUri = v.Trim();
-                ShowCheck(enrollCheck, EnrollmentLinkSpec.Describe(fac.EnrollmentUri, IsEnglish()));
-            });
-            enrollBox.FontSize = 9.5;
-            atakStack.Children.Add(FieldBox("Link rejestracji OpenTAK (tak://…):", enrollBox));
-            atakStack.Children.Add(enrollCheck);
-
-            var positionCombo = ComboCtrl(PositionReportingSpec.Options.ToArray(), PositionReportingSpec.Display(fac.PliStrategy), win, v =>
-            {
-                fac.PliStrategy = PositionReportingSpec.FromDisplay(v);
-                Current.LocationReportingStrategy = fac.PliStrategy;
-            });
-            atakStack.Children.Add(FieldBox("Wysyłanie pozycji (ATAK):", positionCombo));
-            atakCard.Child = atakStack;
-            mainStack.Children.Add(atakCard);
-
-            ShowCheck(hostCheck, TakServerAddress.Describe(fac.OtsHost, english));
-            ShowCheck(enrollCheck, EnrollmentLinkSpec.Describe(fac.EnrollmentUri, english));
-
-            // ── Kanały głosowe (PMR / VHF / DMR) i telefon SOS — na plakat, do OPORD i do telefonu ──
-            var radioCard = new Border { Background = BrushItemBg, BorderBrush = BrushAccent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 0, 8) };
-            var radioStack = new StackPanel();
-
-            var radioHdrGrid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            radioHdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            radioHdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var radioTitleTxt = new TextBlock { Text = "📻 Kanały głosowe (PMR / VHF / DMR) i telefon SOS", Foreground = BrushAccent, FontWeight = FontWeights.Bold, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(radioTitleTxt, 0);
-            radioHdrGrid.Children.Add(radioTitleTxt);
-            var btnAddChan = new Button
-            {
-                Content = "+ Dodaj kanał",
-                Height = 23,
-                Padding = new Thickness(10, 0, 10, 0),
-                Margin = new Thickness(8, 0, 0, 0),
-                Background = BrushGreenPlus,
-                Foreground = Brushes.White,
-                BorderBrush = Brushes.White,
-                BorderThickness = new Thickness(1),
-                FontSize = 9.5,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand
-            };
-            Grid.SetColumn(btnAddChan, 1);
-            radioHdrGrid.Children.Add(btnAddChan);
-            radioStack.Children.Add(radioHdrGrid);
-
-            var sosRow = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            sosRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            sosRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var sosLabel = new TextBlock { Text = "☎️ Telefon alarmowy (ORGA / medyk):", Foreground = BrushMutedText, FontSize = 9.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-            Grid.SetColumn(sosLabel, 0);
-            sosRow.Children.Add(sosLabel);
-            var sosPhoneBox = (TextBox)TextCtrl(fac.EmergencyPhone ?? "", v => { fac.EmergencyPhone = v.Trim(); });
-            sosPhoneBox.FontWeight = FontWeights.Bold;
-            sosPhoneBox.Height = 24;
-            Grid.SetColumn(sosPhoneBox, 1);
-            sosRow.Children.Add(sosPhoneBox);
-            radioStack.Children.Add(sosRow);
-
-            var tblHeader = new Grid { Margin = new Thickness(0, 0, 0, 3) };
-            tblHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-            tblHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
-            tblHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
-            tblHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
-            tblHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
-            void AddHdrLbl(string txt, int col)
-            {
-                var t = new TextBlock { Text = txt, Foreground = BrushMutedText, FontSize = 8.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 2, 0) };
-                Grid.SetColumn(t, col);
-                tblHeader.Children.Add(t);
-            }
-            AddHdrLbl("Rola / Kanał", 0);
-            AddHdrLbl("Pasmo", 1);
-            AddHdrLbl("Częstotliwość / CH", 2);
-            AddHdrLbl("CTCSS / DCS / TG", 3);
-            radioStack.Children.Add(tblHeader);
-
-            var noChannelsNote = Note("Brak kanałów — dodaj je, jeśli mają trafić do paczki i na plakat.");
-            radioStack.Children.Add(noChannelsNote);
-
-            var channelsRowsStack = new StackPanel();
-            void RebuildVoiceChannelsRows()
-            {
-                channelsRowsStack.Children.Clear();
-                bool any = fac.VoiceChannels.Count > 0;
-                tblHeader.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-                noChannelsNote.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
-                foreach (var ch in fac.VoiceChannels.ToList())
-                {
-                    var capturedCh = ch;
-                    var rGrid = new Grid { Margin = new Thickness(0, 0, 0, 3) };
-                    rGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
-                    rGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
-                    rGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
-                    rGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
-                    rGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
-
-                    var roleBox = (TextBox)TextCtrl(capturedCh.RoleName, v => { capturedCh.RoleName = v; });
-                    roleBox.Height = 23; roleBox.FontSize = 9.5; roleBox.Padding = new Thickness(3, 0, 3, 0); roleBox.Margin = new Thickness(0, 0, 3, 0);
-                    roleBox.ToolTip = capturedCh.RoleName;
-
-                    var bandCombo = (ComboBox)ComboCtrl(new[] { "PMR", "VHF/UHF", "DMR" }, string.IsNullOrWhiteSpace(capturedCh.BandType) ? "PMR" : capturedCh.BandType, win, v => { capturedCh.BandType = v; });
-                    bandCombo.Height = 23; bandCombo.FontSize = 9; bandCombo.Margin = new Thickness(0, 0, 3, 0);
-
-                    var freqBox = (TextBox)TextCtrl(capturedCh.FreqMhz, v => { capturedCh.FreqMhz = v; });
-                    freqBox.Height = 23; freqBox.FontSize = 9.5; freqBox.Padding = new Thickness(3, 0, 3, 0); freqBox.Margin = new Thickness(0, 0, 3, 0);
-                    freqBox.ToolTip = "Np. CH 1 (446.00625) albo 446.006 MHz";
-
-                    var toneBox = (TextBox)TextCtrl(capturedCh.ToneOrCode, v => { capturedCh.ToneOrCode = v; });
-                    toneBox.Height = 23; toneBox.FontSize = 9.5; toneBox.Padding = new Thickness(3, 0, 3, 0);
-                    toneBox.ToolTip = "Np. CTCSS 67.0 Hz, DCS 023 albo CC1 TS1 TG99";
-
-                    var btnDelCh = CreateSmallRedMinusButton($"Usuń kanał: {capturedCh.RoleName}", () =>
-                    {
-                        fac.VoiceChannels.Remove(capturedCh);
-                        MarkDirty();
-                        RebuildVoiceChannelsRows();
-                    });
-
-                    Grid.SetColumn(roleBox, 0);
-                    Grid.SetColumn(bandCombo, 1);
-                    Grid.SetColumn(freqBox, 2);
-                    Grid.SetColumn(toneBox, 3);
-                    Grid.SetColumn(btnDelCh, 4);
-
-                    rGrid.Children.Add(roleBox);
-                    rGrid.Children.Add(bandCombo);
-                    rGrid.Children.Add(freqBox);
-                    rGrid.Children.Add(toneBox);
-                    rGrid.Children.Add(btnDelCh);
-                    channelsRowsStack.Children.Add(rGrid);
-                }
-            }
-
-            btnAddChan.Click += (_, __) =>
-            {
-                // Nowy wiersz bez wymyślonej częstotliwości i tonu — wpisuje je organizator.
-                fac.VoiceChannels.Add(new VoiceChannelModel
-                {
-                    RoleName = $"Kanał {fac.VoiceChannels.Count + 1}",
-                    BandType = "PMR",
-                    FreqMhz = "",
-                    ToneOrCode = ""
-                });
-                MarkDirty();
-                RebuildVoiceChannelsRows();
-            };
-
-            RebuildVoiceChannelsRows();
-            radioStack.Children.Add(channelsRowsStack);
-            radioCard.Child = radioStack;
-            mainStack.Children.Add(radioCard);
-
-            // ── Kanał Meshtastic: radio LoRa, nazwa, klucz ──
-            var meshCard = SubCard(BrushTileBorder);
-            var meshStack = new StackPanel();
-            meshStack.Children.Add(SubTitle("Kanał Meshtastic", Brushes.White));
-            meshStack.Children.Add(Note("Kanał, którym telefony i płytki tej strony wymieniają pozycje i wiadomości."));
-
-            var meshRow1 = new UniformGrid { Columns = 3 };
-            string regionInit = LoraRegionSpec.Normalize(fac.LoraRegion);
-            var regionItems = LoraRegionSpec.Options.ToList();
-            if (!regionItems.Contains(regionInit)) regionItems.Add(regionInit);
-            meshRow1.Children.Add(FieldBox("Region", ComboCtrl(regionItems.ToArray(), regionInit, win, v => { fac.LoraRegion = v; Current.LoraRegion = v; })));
-            string presetInit = string.IsNullOrWhiteSpace(fac.LoraModemPreset) ? "SHORT_FAST" : fac.LoraModemPreset.Trim().ToUpperInvariant();
-            var presetItems = new List<string> { "SHORT_FAST", "MEDIUM_FAST", "MEDIUM_SLOW", "LONG_FAST" };
-            if (!presetItems.Contains(presetInit)) presetItems.Add(presetInit);
-            meshRow1.Children.Add(FieldBox("Modem preset", ComboCtrl(presetItems.ToArray(), presetInit, win, v => { fac.LoraModemPreset = v; Current.LoraModemPreset = v; })));
-            meshRow1.Children.Add(FieldBox("Hop limit (1–7)", IntCtrl(fac.HopLimit, v => { fac.HopLimit = Math.Clamp(v, 1, 7); })));
-            meshStack.Children.Add(meshRow1);
-
-            var chNameCheck = CheckLine();
-            var chLinkCheck = CheckLine();
-            var keyCheck = CheckLine();
-            void UpdateKeyCheck()
-            {
-                if (MeshChannelLinkSpec.IsChannelLink(fac.ChannelUrl))
-                    ShowCheck(keyCheck, null, IsEnglish() ? "The channel and its key come from the link above." : "Kanał i jego klucz pochodzą z linku powyżej.");
-                else
-                    ShowCheck(keyCheck, ChannelKeySpec.Describe(fac.Psk, IsEnglish()), ChannelKeySpec.OkText(fac.Psk, IsEnglish()));
-            }
-
-            var meshRow2 = new UniformGrid { Columns = 2 };
-            var chNameBox = (TextBox)TextCtrl(fac.ChannelName, v =>
-            {
-                fac.ChannelName = v.Trim();
-                SyncActiveFactionToDefaultModel();
-                ShowCheck(chNameCheck, ChannelNameSpec.Describe(fac.ChannelName, IsEnglish()));
-            });
-            var chLinkBox = (TextBox)TextCtrl(fac.ChannelUrl, v =>
-            {
-                fac.ChannelUrl = v.Trim();
-                ShowCheck(chLinkCheck, MeshChannelLinkSpec.Describe(fac.ChannelUrl, IsEnglish()));
-                UpdateKeyCheck();
-            });
-            chLinkBox.ToolTip = "Opcjonalnie: link kanału skopiowany z aplikacji Meshtastic (https://meshtastic.org/e/#…). Zastępuje kanał zbudowany z nazwy i klucza.";
-            meshRow2.Children.Add(FieldBox("Nazwa kanału (do 11 znaków)", chNameBox));
-            meshRow2.Children.Add(FieldBox("Własny link kanału (opcjonalnie)", chLinkBox));
-            meshStack.Children.Add(meshRow2);
-            meshStack.Children.Add(chNameCheck);
-            meshStack.Children.Add(chLinkCheck);
-
-            var pskGrid = new Grid { Margin = new Thickness(0, 0, 0, 2) };
-            pskGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            pskGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            var pskBox = (TextBox)TextCtrl(fac.Psk, v =>
-            {
-                fac.Psk = v.Trim();
-                SyncActiveFactionToDefaultModel();
-                UpdateKeyCheck();
-            });
-            pskBox.FontFamily = new FontFamily("Consolas");
-            var fPsk = FieldBox("Klucz kanału PSK (Base64, AES-256):", pskBox);
-            Grid.SetColumn(fPsk, 0); pskGrid.Children.Add(fPsk);
-            var btnRoll = new Button
-            {
-                Content = "🎲 Losuj klucz",
-                Height = 26,
-                Margin = new Thickness(0, 14, 0, 5),
-                Background = BrushInputBg,
-                Foreground = BrushAccent,
-                BorderBrush = BrushAccent,
-                BorderThickness = new Thickness(1),
-                FontSize = 9.5,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand,
-                ToolTip = "Nowy losowy klucz AES-256. Telefony i płytki z poprzednim kluczem przestaną słyszeć ten kanał."
-            };
-            btnRoll.Click += (_, __) =>
-            {
-                fac.Psk = TacticalConfigModel.GenerateRandomBase64Psk();
-                pskBox.Text = fac.Psk;
-                MarkDirty();
-                SyncActiveFactionToDefaultModel();
-                UpdateKeyCheck();
-            };
-            Grid.SetColumn(btnRoll, 1); pskGrid.Children.Add(btnRoll);
-            meshStack.Children.Add(pskGrid);
-            meshStack.Children.Add(keyCheck);
-
-            var usbBtn = SmallActBtn("🔌 Programuj płytki USB tej strony", () => MeshtasticUsbProvisionerView.ShowUsbProvisionerForFaction(win, fac.Name));
-            usbBtn.HorizontalAlignment = HorizontalAlignment.Left;
-            usbBtn.Padding = new Thickness(10, 0, 10, 0);
-            usbBtn.Margin = new Thickness(0, 4, 0, 0);
-            meshStack.Children.Add(usbBtn);
-            meshCard.Child = meshStack;
-            mainStack.Children.Add(meshCard);
-
-            ShowCheck(chNameCheck, ChannelNameSpec.Describe(fac.ChannelName, english));
-            ShowCheck(chLinkCheck, MeshChannelLinkSpec.Describe(fac.ChannelUrl, english));
-            UpdateKeyCheck();
-
-            // Plakat A4 (co na nim jest i jaki kod) ustawia się w oknie „Rozdaj paczkę” — razem z linkiem z chmury i Wi-Fi.
-
-            // ── Folder paczki, rozdawanie, budowanie paczki tej strony ──
-            var bottomBtnsGrid = new UniformGrid { Columns = 3 };
-            var btnFolders = new Button
-            {
-                Content = "📂 Folder paczki",
-                Height = 30,
-                Margin = new Thickness(0, 0, 4, 0),
-                Background = new SolidColorBrush(Color.FromRgb(18, 46, 56)),
-                Foreground = Brushes.White,
-                BorderBrush = BrushAccent,
-                BorderThickness = new Thickness(1.2),
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand,
-                ToolTip = "Otwiera folder out\\<STRONA>\\ — tam Builder zapisuje paczkę .ftak, plakat i rozkaz tej strony."
-            };
-            var btnHandOut = new Button
-            {
-                Content = "📤 Rozdaj paczkę",
-                Height = 30,
-                Margin = new Thickness(2, 0, 2, 0),
-                Background = new SolidColorBrush(Color.FromRgb(22, 54, 66)),
-                Foreground = Brushes.White,
-                BorderBrush = BrushAccent,
-                BorderThickness = new Thickness(1.2),
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand,
-                ToolTip = "Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 z kodem QR tej strony."
-            };
-            var btnBuildSide = new Button
-            {
-                Content = "⚡ Zbuduj paczkę strony",
-                Height = 30,
-                Margin = new Thickness(4, 0, 0, 0),
-                Background = BrushButtonAccent,
-                Foreground = BrushDarkFg,
-                BorderThickness = new Thickness(0),
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Cursor = Cursors.Hand,
-                ToolTip = "Buduje paczkę tylko tej strony z tego, co widać na ekranie."
-            };
-
-            btnFolders.Click += (_, __) =>
-            {
-                try
-                {
-                    BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
-                    string facOutDir = GetFactionOutputDirectory(win, fac.Name);
-                    Directory.CreateDirectory(facOutDir);
-                    TryOpenFolderInExplorer(facOutDir);
-                }
-                catch { }
-            };
-            btnHandOut.Click += (_, __) =>
-            {
-                try { PackageDistributionWindow.Show(win, fac.Name); }
-                catch (Exception ex) { MessageBox.Show(win, "Nie udało się otworzyć okna „Rozdaj paczkę”: " + ex.Message, "Field TAK Hub", MessageBoxButton.OK, MessageBoxImage.Warning); }
-            };
-            btnBuildSide.Click += async (_, __) =>
-            {
-                try
-                {
-                    btnBuildSide.IsEnabled = false;
-                    await CleanFactionPackageEngine.BuildIsolatedFactionPackagesAsync(win, fac.Name, openDistributionAfter: false);
-                }
-                catch { }
-                finally
-                {
-                    btnBuildSide.IsEnabled = true;
-                }
-            };
-
-            bottomBtnsGrid.Children.Add(btnFolders);
-            bottomBtnsGrid.Children.Add(btnHandOut);
-            bottomBtnsGrid.Children.Add(btnBuildSide);
-            mainStack.Children.Add(bottomBtnsGrid);
-
-            outerCard.Child = mainStack;
-            return outerCard;
         }
 
         internal static string ShowRgbColorPickerDialog(Window owner, string factionName, string initialHex)
@@ -1974,18 +1335,16 @@ namespace FieldTakHub.Builder.Services
         private class SourceStats
         {
             public string SourcePath = "";
-            public int FileCount;
-            public long TotalBytes, MapsBytes, PluginsBytes, ConfigBytes, TacticalBytes, OtherBytes;
 
-            /// <summary>Pliki folderu source (ścieżka względna, rozmiar) — karta „Status paczki”.</summary>
+            /// <summary>Pliki folderu source (ścieżka względna, rozmiar, znacznik treści) — „Gotowość” i „Pliki wspólne”.</summary>
             public List<SourceFileEntry> Files = new List<SourceFileEntry>();
 
-            /// <summary>Zbudowane paczki .ftak z folderu out\ obok source — karta „Ostatnie paczki .ftak”.</summary>
+            /// <summary>Zbudowane paczki .ftak z folderu out\ obok source — karta „Paczki stron”.</summary>
             public List<BuiltPackageEntry> Packages = new List<BuiltPackageEntry>();
         }
 
         /// <summary>
-        /// Przegląd folderu source dla karty „Status paczki”. Tylko odczyt — wcześniej zapisywał też plik
+        /// Przegląd folderu source dla ekranu generatora paczek. Tylko odczyt — wcześniej zapisywał też plik
         /// tactical_config.json (z kluczem PSK pierwszej strony) do każdego folderu „source”, który dało się zgadnąć z okna.
         /// </summary>
         private static async Task<SourceStats> ForceSizeUpdateAsync(Window win)
@@ -2006,27 +1365,7 @@ namespace FieldTakHub.Builder.Services
         {
             var stats = new SourceStats { SourcePath = sourceDir };
             if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return stats;
-            try
-            {
-                foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
-                {
-                    string fileName = Path.GetFileName(file);
-                    if (string.IsNullOrEmpty(fileName) || fileName.StartsWith(".") || fileName.StartsWith("README", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".fthproj", StringComparison.OrdinalIgnoreCase) || fileName.Equals("last_session_state_v24.json", StringComparison.OrdinalIgnoreCase) || fileName.Equals("WORKSPACE_HELP.txt", StringComparison.OrdinalIgnoreCase)) continue;
-                    long len = 0; try { len = new FileInfo(file).Length; } catch { continue; }
-                    string rel = Path.GetRelativePath(sourceDir, file).Replace('\\', '/').ToLowerInvariant();
-                    string ext = Path.GetExtension(fileName).ToLowerInvariant();
-                    string nameLower = fileName.ToLowerInvariant();
-
-                    stats.FileCount++; stats.TotalBytes += len;
-                    stats.Files.Add(new SourceFileEntry(Path.GetRelativePath(sourceDir, file), len));
-                    if (ext == ".apk" || rel.StartsWith("plugins/") || rel.StartsWith("wtyczki/")) stats.PluginsBytes += len;
-                    else if (rel.StartsWith("maps/") || rel.StartsWith("mapy/") || rel.StartsWith("imagery/") || rel.StartsWith("tiles/") || ext == ".mbtiles" || ext == ".sqlite" || ext == ".sqlitedb" || ext == ".tif" || ext == ".tiff" || ext == ".geotiff" || ((ext == ".kmz" || ext == ".xml" || ext == ".pdf" || ext == ".png" || ext == ".jpg") && (nameLower.Contains("map") || nameLower.Contains("orto") || nameLower.Contains("lidar") || nameLower.Contains("topo") || nameLower.Contains("grg")))) stats.MapsBytes += len;
-                    else if (rel.StartsWith("config/") || rel.StartsWith("certs/") || rel.StartsWith("cert/") || ext == ".json" || ext == ".pref" || ext == ".cfg" || ext == ".conf" || ext == ".ini" || ext == ".p12" || ext == ".pem" || ext == ".crt" || ext == ".cer" || ext == ".key" || nameLower == "server.txt") stats.ConfigBytes += len;
-                    else if (rel.StartsWith("atak/") || rel.StartsWith("overlays/") || rel.StartsWith("factions/") || rel.StartsWith("data/") || ext == ".kml" || ext == ".kmz" || ext == ".gpx" || ext == ".cot" || ext == ".geojson" || ext == ".shp") stats.TacticalBytes += len;
-                    else stats.OtherBytes += len;
-                }
-            }
-            catch { }
+            stats.Files = ListSourceFiles(sourceDir);
 
             // Ten sam folder out\ co przy budowaniu paczek (BuildIsolatedFactionPackagesAsync): obok folderu source.
             try
@@ -2040,7 +1379,9 @@ namespace FieldTakHub.Builder.Services
                         try
                         {
                             var info = new FileInfo(package);
-                            stats.Packages.Add(new BuiltPackageEntry(info.FullName, info.Length, info.LastWriteTime));
+                            var built = PackageFreshness.ReadPackage(info.FullName);
+                            stats.Packages.Add(new BuiltPackageEntry(info.FullName, info.Length, info.LastWriteTime,
+                                built?.BuildInput, built?.SignatureFingerprint != null, built?.ExpiresLocal));
                         }
                         catch { }
                     }
@@ -2051,13 +1392,84 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>
-        /// Karty „Status paczki” i „Ostatnie paczki .ftak”. Karty „Podgląd zawartości” już nie ma — dublowała status
-        /// i liczyła także pliki, których paczka nie zabiera (.tif, .pdf, .json).
+        /// Pliki folderu source bez plików roboczych Buildera (README, projekt, stan sesji). Pliki, które trafiają do paczek,
+        /// dostają znacznik treści — z niego budowanie i karta „Paczki stron” liczą skrót wejścia paczki (etap 5).
+        /// </summary>
+        internal static List<SourceFileEntry> ListSourceFiles(string sourceDir)
+        {
+            var files = new List<SourceFileEntry>();
+            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return files;
+            try
+            {
+                foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+                {
+                    string fileName = Path.GetFileName(file);
+                    if (string.IsNullOrEmpty(fileName) || fileName.StartsWith(".") || fileName.StartsWith("README", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".fthproj", StringComparison.OrdinalIgnoreCase) || fileName.Equals("last_session_state_v24.json", StringComparison.OrdinalIgnoreCase) || fileName.Equals("WORKSPACE_HELP.txt", StringComparison.OrdinalIgnoreCase)) continue;
+                    FileInfo info;
+                    try { info = new FileInfo(file); if (!info.Exists) continue; } catch { continue; }
+                    string rel = Path.GetRelativePath(sourceDir, file);
+                    string stamp = PackageStatusSpec.IsPackaged(rel) ? PackageFreshness.Stamp(info.FullName, info.Length, info.LastWriteTimeUtc) : null;
+                    files.Add(new SourceFileEntry(rel, info.Length, stamp));
+                }
+            }
+            catch { }
+            return files;
+        }
+
+        /// <summary>
+        /// Ustawienia każdej strony, które trafiają do paczki, z nazwą wydarzenia i ważnością — początek skrótu wejścia
+        /// paczki (PackageInputSpec). Klucz: nazwa strony; przy powtórzonej nazwie liczy się pierwsza strona.
+        /// </summary>
+        internal static Dictionary<string, string> PackageSettingsTexts(Window win)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string eventName = GetEventNameFromWindow(win);
+            int validity = Current.PackageValidityHours;
+            foreach (var node in SerializeFactionsToJsonArray().OfType<JsonObject>())
+            {
+                string name = (node["Name"]?.ToString() ?? "").Trim();
+                if (name.Length == 0 || result.ContainsKey(name)) continue;
+                result[name] = PackageInputSpec.SettingsText(node, eventName, validity);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Skrót wejścia paczki jednej strony — ten sam przy budowaniu (zapis w config.json) i przy sprawdzaniu, czy gotowa
+        /// paczka jest aktualna. Null — strony nie ma w ustawieniach.
+        /// </summary>
+        internal static string PackageInputFingerprint(IReadOnlyDictionary<string, string> settingsTexts, string sideName, IReadOnlyList<SourceFileEntry> files)
+        {
+            string name = (sideName ?? "").Trim();
+            if (name.Length == 0 || settingsTexts == null || !settingsTexts.TryGetValue(name, out string settingsText)) return null;
+            string slug = SanitizeFileName(name).ToLowerInvariant();
+            return PackageInputSpec.Fingerprint(settingsText, PackageFreshness.OpordStamp(name), PackageInputSpec.FilesForSide(files, slug));
+        }
+
+        /// <summary>Strony konfliktu ze skrótem obecnych ustawień i plików — do porównania z gotowymi paczkami.</summary>
+        private static List<SideInput> SidePackageInputs(Window win, IReadOnlyList<SourceFileEntry> files)
+        {
+            var settings = PackageSettingsTexts(win);
+            var sides = new List<SideInput>();
+            foreach (var fac in _factions)
+            {
+                string name = (fac.Name ?? "").Trim();
+                if (name.Length == 0) continue;
+                sides.Add(new SideInput(name, fac.ColorHex ?? "#2684FF", SanitizeFileName(name).ToUpperInvariant(),
+                    PackageInputFingerprint(settings, name, files)));
+            }
+            return sides;
+        }
+
+        /// <summary>
+        /// Ekran generatora paczek po przeglądzie folderu source: „Gotowość”, „Pliki wspólne”, „Paczki stron”
+        /// i liczba nakładek w kartach stron.
         /// </summary>
         private static void UpdatePreviewCardLabels(Window win, SourceStats stats)
         {
             if (win == null || stats == null) return;
-            PackageStatusView.Update(win, stats.Files, stats.Packages, GetFactionStatusEntries());
+            PackageStatusView.Update(win, stats.Files, stats.Packages, GetFactionStatusEntries(), SidePackageInputs(win, stats.Files), stats.SourcePath);
+            UpdateFactionOverlayCounts(stats.Files);
         }
 
         internal static UIElement FieldBox(string label, UIElement ctrl)

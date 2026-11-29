@@ -79,6 +79,30 @@ internal static class PackageSignatureSpec
             : "Builder podpisuje tym kluczem każdą paczkę strony. Telefon pokazuje ten sam odcisk w szczegółach paczki („Podpis: Zgodny · klucz …”). Trzymaj kopię klucza poza tym komputerem — bez niej paczki z innego komputera albo po reinstalacji Windows dostaną inny klucz.";
     }
 
+    /// <summary>Stan wiersza „Podpis paczek” w karcie „Gotowość” (etap 5): klucz jest, powstanie przy budowaniu albo nie da się go odczytać.</summary>
+    public static StatusLevel RowLevel(bool hasKey, string? problem) =>
+        !string.IsNullOrWhiteSpace(problem) ? StatusLevel.Warning : hasKey ? StatusLevel.Ok : StatusLevel.Info;
+
+    /// <summary>Wartość wiersza „Podpis paczek”: skrócony odcisk klucza albo krótki stan.</summary>
+    public static string RowValue(string? fingerprint, bool hasKey, string? problem, bool english)
+    {
+        if (!string.IsNullOrWhiteSpace(problem)) return english ? "key cannot be read" : "klucz nieczytelny";
+        if (!hasKey || string.IsNullOrWhiteSpace(fingerprint)) return english ? "created on first build" : "powstanie przy budowaniu";
+        return ShortFingerprint(fingerprint);
+    }
+
+    /// <summary>Krótka podpowiedź pod wierszem „Podpis paczek”; pełny opis (<see cref="CardStatus"/>) jest w podpowiedzi myszy.</summary>
+    public static string RowHint(bool hasKey, string? problem, bool english)
+    {
+        if (!string.IsNullOrWhiteSpace(problem))
+            return english ? "Packages will be built without a signature. Load your key backup." : "Paczki powstaną bez podpisu. Wczytaj kopię klucza.";
+        if (!hasKey)
+            return english ? "The key is created on the first build — then save a backup." : "Klucz powstanie przy pierwszym budowaniu — potem zapisz jego kopię.";
+        return english
+            ? "Every package is signed with this key. Keep a backup off this computer."
+            : "Każda paczka jest podpisana tym kluczem. Trzymaj kopię klucza poza tym komputerem.";
+    }
+
     /// <summary>Pytanie przed zastąpieniem klucza innym z kopii.</summary>
     public static string ReplaceKeyQuestion(string currentFingerprint, string newFingerprint, bool english) => english
         ? "Load key " + ShortFingerprint(newFingerprint) + " from the backup?\n\nIt replaces the current key " + ShortFingerprint(currentFingerprint) +

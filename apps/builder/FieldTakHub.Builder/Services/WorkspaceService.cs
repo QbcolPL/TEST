@@ -97,7 +97,7 @@ public sealed class WorkspaceService
         File.WriteAllText(path, text, new UTF8Encoding(false));
     }
 
-    /// <summary>Rozszerzenia zabierane do paczki — z tej samej listy co budowanie i karta „Status paczki”.</summary>
+    /// <summary>Rozszerzenia zabierane do paczki — z tej samej listy co budowanie i sekcja „3. Pliki wspólne”.</summary>
     private static string PackagedExtensionsText() =>
         string.Join(" ", PackageStatusSpec.PackagedExtensions.OrderBy(e => e, StringComparer.Ordinal));
 
@@ -109,16 +109,16 @@ public sealed class WorkspaceService
             "==============================================================\n" +
             "\n" +
             "PL:\n" +
-            "Wrzucaj tutaj pliki, które mają trafić do paczek .ftak. Paczki buduje Builder\n" +
-            "(moduł „Generator paczek”): „⚡ Buduj Wszystkie Strony” albo „📤 Rozdaj paczki”.\n" +
+            "Wrzucaj tutaj pliki, które mają trafić do paczek .ftak. Paczki buduje Builder (moduł „Generator\n" +
+            "paczek”): „⚡ Zbuduj paczki” w karcie „Gotowość”, a potem „📤 Rozdaj” albo „🖨 Plakat” przy stronie.\n" +
             "Gotowe paczki są w folderze out\\<STRONA>\\ obok tego folderu.\n" +
             "\n" +
             "CO TRAFIA DO PACZKI\n" +
             "- Pliki z całego folderu source, także z podfolderów, z rozszerzeniami:\n" +
             "  " + extensions + "\n" +
-            "- Inne pliki (np. .tif, .pdf, .geojson) są pomijane — karta „Status paczki” w Builderze je wypisuje.\n" +
+            "- Inne pliki (np. .tif, .pdf, .geojson) są pomijane — sekcja „3. Pliki wspólne” w Builderze je wypisuje.\n" +
             "- Nazwa podfolderu nie ma znaczenia, z jednym wyjątkiem: pliki z factions\\<strona>\\ trafiają\n" +
-            "  tylko do paczki tej strony. Ten folder otwiera przycisk „📂 factions/…” w karcie strony.\n" +
+            "  tylko do paczki tej strony. Ten folder otwiera „📂 otwórz folder” przy „Nakładki strony” w karcie strony.\n" +
             "- Gdy strona ma w factions\\<strona>\\ własne pliki .kmz lub .gpx, wspólne pliki .kmz i .gpx\n" +
             "  spoza maps\\ i datapackage\\ nie trafiają do jej paczki.\n" +
             "- Aplikacje Builder rozpoznaje po nazwie pliku: „atak” — ATAK-CIV, „meshtastic” — Meshtastic,\n" +
@@ -145,16 +145,16 @@ public sealed class WorkspaceService
             "Builder odświeża ten plik — własne notatki trzymaj w innym pliku.\n" +
             "\n" +
             "EN:\n" +
-            "Put here the files that should go into the .ftak packages. Builder builds the packages\n" +
-            "(package generator module): “⚡ Build All Factions” or “📤 Hand out packages”.\n" +
+            "Put here the files that should go into the .ftak packages. Builder builds them (package generator\n" +
+            "module): “⚡ Build all packages” on the “Readiness” card, then “📤 Hand out” or “🖨 Poster” next to a faction.\n" +
             "Finished packages are in out\\<FACTION>\\ next to this folder.\n" +
             "\n" +
             "WHAT GOES INTO A PACKAGE\n" +
             "- Files from the whole source folder, subfolders included, with these extensions:\n" +
             "  " + extensions + "\n" +
-            "- Other files (e.g. .tif, .pdf, .geojson) are skipped — the “Package status” card in Builder lists them.\n" +
+            "- Other files (e.g. .tif, .pdf, .geojson) are skipped — the “3. Shared files” section in Builder lists them.\n" +
             "- Subfolder names do not matter, with one exception: files in factions\\<faction>\\ go only\n" +
-            "  into that faction's package. The “📂 factions/…” button on the faction card opens it.\n" +
+            "  into that faction's package. “📂 open folder” next to “Faction overlays” on the faction card opens it.\n" +
             "- When a faction has its own .kmz or .gpx files in factions\\<faction>\\, shared .kmz and .gpx\n" +
             "  files outside maps\\ and datapackage\\ are left out of its package.\n" +
             "- Builder recognises apps by file name: “atak” — ATAK-CIV, “meshtastic” — Meshtastic,\n" +
@@ -191,7 +191,7 @@ public sealed class WorkspaceService
         "  / `out/<FACTION>/` — finished `.ftak` packages, posters and orders of each faction.\n\n" +
         "## Paczki / Packages\n\n" +
         "1. Ustaw strony konfliktu w module „Generator paczek”. / Set up the factions in the package generator module.\n" +
-        "2. Kliknij „⚡ Buduj Wszystkie Strony” albo „📤 Rozdaj paczki”. / Click “⚡ Build All Factions” or “📤 Hand out packages”.\n\n" +
+        "2. Kliknij „⚡ Zbuduj paczki”, a potem „📤 Rozdaj” przy stronie. / Click “⚡ Build all packages”, then “📤 Hand out” next to a faction.\n\n" +
         "Paczka strony zawiera klucz jej kanału Meshtastic — rozdawaj ją tylko graczom tej strony.\n" +
         "/ A faction's package contains its Meshtastic channel key — hand it out only to that faction's players.\n\n" +
         "> " + GeneratedReadmeMarker + " 2.3.0.\n";

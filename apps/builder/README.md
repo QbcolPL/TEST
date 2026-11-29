@@ -27,10 +27,12 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
 
 ## Kod
 
-- `MainWindow.xaml` — ekran generatora paczek: nagłówek, wydarzenie, `FactionsHost` na strony konfliktu, status,
-  ostatnie paczki i podpis paczek. Pasek boczny, karty stron i pozostałe moduły dokłada po starcie
-  `Services/TacticalConfigPanel.AttachToMainWindow`.
-- `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, rozdawanie paczek, stan projektu.
+- `MainWindow.xaml` — ekran generatora paczek: 1. Wydarzenie, 2. Strony konfliktu (`FactionsHost`), 3. Pliki wspólne,
+  po prawej „Gotowość” i „Paczki stron”; paleta i style przycisków jak w pozostałych modułach (`TacticalConfigPanel.Brush*`).
+  Pasek boczny i pozostałe moduły dokłada po starcie `Services/TacticalConfigPanel.AttachToMainWindow`, karty stron —
+  `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`.
+- `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
+  stan projektu.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).
 - Opis kolejnych zmian: `docs/BUILDER_GENERATOR_PACZEK_ETAP*.md`, `docs/BUILDER_GENERATOR_MAP_ETAP*.md`,
   `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
@@ -50,9 +52,9 @@ w `artifacts\windows\logs\` (restore, build, publish).
 ## Podpis paczek
 
 Builder podpisuje każdą paczkę strony kluczem Ed25519 organizatora (`Services/PackageSigning.cs`,
-`Services/SigningKeyService.cs`); telefon sprawdza podpis przy imporcie. Karta „Podpis paczek” po prawej pokazuje
-skrót klucza — ten sam pokazuje telefon w szczegółach paczki, okno „Rozdaj paczkę” i stopka plakatu — i zapisuje albo
-wczytuje kopię klucza (`.fthkey`, chronioną hasłem). Format: `docs/FTAK_FORMAT.md`.
+`Services/SigningKeyService.cs`); telefon sprawdza podpis przy imporcie. Wiersz „Podpis paczek” w karcie „Gotowość”
+pokazuje skrót klucza — ten sam pokazuje telefon w szczegółach paczki, okno „Rozdaj paczkę” i stopka plakatu —
+a przyciski przy nim zapisują albo wczytują kopię klucza (`.fthkey`, chronioną hasłem). Format: `docs/FTAK_FORMAT.md`.
 
 ## Bezpieczeństwo
 

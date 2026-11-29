@@ -15,6 +15,8 @@ Generator paczek `.ftak` (moduł 1):
 2. [Etap 2](BUILDER_GENERATOR_PACZEK_ETAP2.md) — okno „Rozdaj paczkę” i plakat z wybranym kodem.
 3. [Etap 3](BUILDER_GENERATOR_PACZEK_ETAP3.md) — bez ukrytego układu 2.3 i jego silnika.
 4. [Etap 4](BUILDER_GENERATOR_PACZEK_ETAP4.md) — podpis paczek stron i porządki w repozytorium.
+5. [Etap 5](BUILDER_GENERATOR_PACZEK_ETAP5.md) — ekran w kolorach reszty Buildera: trzy kroki, „Gotowość”
+   i „Paczki stron” z nieaktualnymi paczkami.
 
 Generator map:
 
