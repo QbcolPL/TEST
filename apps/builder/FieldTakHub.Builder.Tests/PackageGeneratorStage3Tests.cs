@@ -30,7 +30,7 @@ public class PackageGeneratorStage3Tests
         Assert.Contains("FactionsHost", lookedUp);
         Assert.Contains("NameBox", lookedUp);
         Assert.Contains("PackageExpiryBox", lookedUp);
-        foreach (var name in lookedUp) Assert.Contains(name, names);
+        foreach (var name in lookedUp) Assert.True(names.Contains(name), "Brak x:Name=\"" + name + "\" w MainWindow.xaml");
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class PackageGeneratorStage3Tests
         Assert.DoesNotContain("Visibility=\"Collapsed\"", xaml);
         var names = XamlNames(xaml);
         foreach (var legacy in new[] { "BuilderModeBox", "AdvancedMeshtasticPanel", "ExtraOptionsPanel", "ContentsPanel", "QrImage", "CloudUrlBox", "StatusBox", "LanguageBox" })
-            Assert.DoesNotContain(legacy, names);
+            Assert.False(names.Contains(legacy), "Element dawnego układu w MainWindow.xaml: " + legacy);
     }
 
     // ── Foldery projektu i pliki pomocy ──

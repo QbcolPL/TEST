@@ -491,7 +491,8 @@ namespace FieldTakHub.Builder.Services
 
         public static void InvokeSupportCreatorAction(Window win)
         {
-            CaptureAndCollapseTopMenuBar(GetAllVisualDescendants(win).ToList());
+            var allElements = GetAllVisualDescendants(win).ToList();
+            CaptureAndCollapseTopMenuBar(allElements);
 
             if (_originalSupportCreatorButton != null)
             {
