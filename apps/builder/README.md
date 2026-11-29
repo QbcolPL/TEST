@@ -11,10 +11,11 @@ Pasek boczny po lewej (Alt+1 … Alt+4):
 |---|---|
 | Generator Paczek (.ftak) | strony konfliktu i ich paczki: serwer TAK, kanał Meshtastic, kanały głosowe, telefon SOS; rozdawanie przez Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 |
 | Generator Map 1:1 | mapa do druku i mapa offline (.mbtiles) do paczek |
-| Generator OPORD | rozkaz dla każdej strony, dołączany do jej paczki |
+| Generator OPORD | rozkaz dla każdej strony, dzień po dniu, zapisywany w projekcie: wydruk A4 / PDF, Discord, Wi-Fi i paczka strony |
 | Programator Płytek USB | kanał strony wgrywany do płytek Meshtastic przez USB |
 
-Projekt zapisuje się w pliku `.fthproj` (Ctrl+S, Ctrl+O, Ctrl+N; F1 — wszystkie skróty). Przycisk PL / EN
+Projekt — razem z rozkazami OPORD wszystkich stron — zapisuje się w pliku `.fthproj` (Ctrl+S, Ctrl+O, Ctrl+N;
+F1 — wszystkie skróty). Przycisk PL / EN
 w pasku bocznym przełącza język.
 
 ## Foldery projektu
@@ -34,11 +35,13 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
   Pasek boczny i pozostałe moduły dokłada po starcie `Services/TacticalConfigPanel.AttachToMainWindow`, karty stron —
   `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`, przeciąganie plików —
   `Services/SourceDropView.cs` (reguły: `Services/Shell/SourceDropSpec.cs`, kopiowanie: `Services/SourceDropCopier.cs`).
+- Ekran rozkazu OPORD — `Services/OpordView*.cs` (reguły: `Services/Shell/OpordScreenSpec.cs`, `Services/OpordSamples.cs`;
+  rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord i paczka: `Services/OpordExport.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
-  stan projektu.
+  stan projektu, ekran rozkazu OPORD.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).
 - Opis kolejnych zmian: `docs/BUILDER_GENERATOR_PACZEK_ETAP*.md`, `docs/BUILDER_GENERATOR_MAP_ETAP*.md`,
-  `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
+  `docs/BUILDER_OPORD_ETAP*.md`, `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
 
 ## Kompilacja i testy
 

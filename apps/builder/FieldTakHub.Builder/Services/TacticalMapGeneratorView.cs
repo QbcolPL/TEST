@@ -247,7 +247,31 @@ namespace FieldTakHub.Builder.Services
             catch { }
         }
 
-                public static bool TryGetMarkedAoCenter(out double aoLat, out double aoLon, out string coordsLabel)
+        /// <summary>Obszar AO do rozkazu OPORD (pogoda i rejon dnia): środek granicy terenu gry i jego MGRS.</summary>
+        internal static bool TryGetAoForOrder(out double aoLat, out double aoLon, out string mgrs)
+        {
+            mgrs = "";
+            if (!TryGetMarkedAoCenter(out aoLat, out aoLon, out _)) return false;
+            mgrs = FormatTacticalPointCoordinates(aoLat, aoLon).FullMgrs;
+            return true;
+        }
+
+        /// <summary>Punkty z nazwą z mapy (znaczniki i kropki) z MGRS — przycisk „Wstaw punkty z mapy” w rozkazie OPORD.</summary>
+        internal static List<(string Name, string Mgrs)> NamedPointsForOrder()
+        {
+            var points = new List<(string Name, string Mgrs)>();
+            foreach (var item in _mapObjects)
+            {
+                if (item == null || (item.Kind != "Marker" && item.Kind != "Dot") || item.Points == null || item.Points.Count == 0) continue;
+                string name = (item.Name ?? "").Trim();
+                if (name.Length == 0) continue;
+                var (lat, lon) = item.Points[0];
+                points.Add((name, FormatTacticalPointCoordinates(lat, lon).FullMgrs));
+            }
+            return points;
+        }
+
+        public static bool TryGetMarkedAoCenter(out double aoLat, out double aoLon, out string coordsLabel)
         {
             var ao = _mapObjects.FirstOrDefault(o => o.Kind == "AO" && o.Points != null && o.Points.Count >= 3);
             if (ao != null)

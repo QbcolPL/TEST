@@ -19,6 +19,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using FieldTakHub.Builder.Services.Shell;
 
 namespace FieldTakHub.Builder.Services
 {
@@ -544,27 +545,11 @@ namespace FieldTakHub.Builder.Services
             return NormalizePolishChars(pool[Rng.Next(pool.Length)]);
         }
 
-        public static string DrawRandomWord(bool english) => DrawRandomSarnegWord();
     }
 
     // =========================================================================
-    // 3. SERWIS POGODOWO-ASTRONOMICZNY METOC + EKSTRAKCJA OBSZARU AO Z MAPY 1:1
+    // 3. POGODA I ŚWIATŁO DNIA (METOC): prognoza Open-Meteo, Słońce i Księżyc liczone w Builderze
     // =========================================================================
-    internal sealed class MetocReportData
-    {
-        public string DateIso { get; set; } = "";
-        public string LocationLabel { get; set; } = "";
-        public double Latitude { get; set; }
-        public double Longitude { get; set; }
-        public string ConditionText { get; set; } = "";
-        public string TempRangeText { get; set; } = "";
-        public string WindText { get; set; } = "";
-        public string HumidityAndPrecipText { get; set; } = "";
-        public string SunTimesText { get; set; } = "";
-        public string MoonPhaseText { get; set; } = "";
-        public string FullTacticalSummary { get; set; } = "";
-    }
-
     internal static class OpordMetocWeatherService
     {
         public static readonly HttpClient Http = CreateHttpClient();
@@ -574,85 +559,6 @@ namespace FieldTakHub.Builder.Services
             var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             c.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "FieldTakHub-OPORD-METOC/3.3");
             return c;
-        }
-
-        public static (bool Found, double Lat, double Lon, string SourceDescription, string ExtractedPoiList) TryExtractAoCenterFromMapStudio(Window win)
-        {
-            var lats = new List<double>();
-            var lons = new List<double>();
-            var poiNames = new List<string>();
-            string srcDesc = BuilderI18n.T("Obszar AO z Generatora Map 1:1", "AO from 1:1 Map Generator");
-
-            try
-            {
-                string sourceDir = TacticalConfigPanel.GetPrimarySourceDirectory(win);
-                if (Directory.Exists(sourceDir))
-                {
-                    var mapFiles = Directory.GetFiles(sourceDir, "*.*", SearchOption.AllDirectories)
-                        .Where(f => f.EndsWith(".gpx", StringComparison.OrdinalIgnoreCase) ||
-                                    f.EndsWith(".kml", StringComparison.OrdinalIgnoreCase) ||
-                                    f.EndsWith("map_state.json", StringComparison.OrdinalIgnoreCase) ||
-                                    f.EndsWith(".fthproj", StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(File.GetLastWriteTimeUtc)
-                        .ToList();
-
-                    if (!string.IsNullOrWhiteSpace(TacticalConfigPanel.CurrentDraftProjectPath) && File.Exists(TacticalConfigPanel.CurrentDraftProjectPath))
-                    {
-                        mapFiles.Insert(0, TacticalConfigPanel.CurrentDraftProjectPath);
-                    }
-
-                    foreach (string mf in mapFiles.Distinct())
-                    {
-                        string raw = File.ReadAllText(mf, Encoding.UTF8);
-
-                        var wptMatches = Regex.Matches(raw, @"<wpt\s+lat=""([0-9\.\-]+)""\s+lon=""([0-9\.\-]+)""[^>]*>(.*?)</wpt>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
-                        foreach (Match m in wptMatches)
-                        {
-                            if (double.TryParse(m.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double plat) &&
-                                double.TryParse(m.Groups[2].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double plon))
-                            {
-                                lats.Add(plat);
-                                lons.Add(plon);
-                                var nameMatch = Regex.Match(m.Groups[3].Value, @"<name>(.*?)</name>", RegexOptions.IgnoreCase);
-                                if (nameMatch.Success)
-                                {
-                                    string pName = WebUtility.HtmlDecode(nameMatch.Groups[1].Value.Trim());
-                                    if (!string.IsNullOrWhiteSpace(pName) && !poiNames.Contains(pName))
-                                        poiNames.Add("• " + pName + string.Format(CultureInfo.InvariantCulture, " ({0:0.0000}°N, {1:0.0000}°E)", plat, plon));
-                                }
-                            }
-                        }
-
-                        var jsonLatLon = Regex.Matches(raw, @"""lat""\s*:\s*([0-9\.\-]+)\s*,\s*""lon""\s*:\s*([0-9\.\-]+)", RegexOptions.IgnoreCase);
-                        foreach (Match jm in jsonLatLon)
-                        {
-                            if (double.TryParse(jm.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double jlat) &&
-                                double.TryParse(jm.Groups[2].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double jlon))
-                            {
-                                lats.Add(jlat);
-                                lons.Add(jlon);
-                            }
-                        }
-
-                        if (lats.Count > 0)
-                        {
-                            srcDesc = BuilderI18n.T("Obszar AO z Mapy (", "Map AO (") + Path.GetFileName(mf) + ")";
-                            break;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            if (lats.Count > 0 && lons.Count > 0)
-            {
-                double avgLat = (lats.Min() + lats.Max()) / 2.0;
-                double avgLon = (lons.Min() + lons.Max()) / 2.0;
-                string poiSummary = poiNames.Count > 0 ? string.Join("\n", poiNames) : "";
-                return (true, avgLat, avgLon, srcDesc, poiSummary);
-            }
-
-            return (false, 49.8494, 18.8127, "", "");
         }
 
         public static async Task<(bool Ok, double Lat, double Lon, string DisplayName)> GeocodeLocationAsync(string query)
@@ -681,187 +587,116 @@ namespace FieldTakHub.Builder.Services
             return (false, 0, 0, "");
         }
 
-        public static async Task<MetocReportData> FetchMetocReportAsync(double lat, double lon, string dateIso, string locationLabel)
+        /// <summary>
+        /// Pogoda dnia w punkcie. Bez internetu, bez danych na ten dzień albo dalej niż 16 dni naprzód wynik ma tylko Słońce
+        /// i Księżyc (liczone w Builderze) i opis problemu. Wcześniej rozkaz dostawał wtedy wymyślone „umiarkowane
+        /// zachmurzenie” i temperatury domyślne, nieodróżnialne od prawdziwej prognozy.
+        /// </summary>
+        public static async Task<(MetocValues Values, string Problem)> FetchAsync(double lat, double lon, string dateIso)
         {
-            DateTime targetDate;
-            if (!DateTime.TryParseExact(dateIso?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out targetDate))
+            DateTime date = OpordScreenSpec.TryIsoDate(dateIso, out DateTime parsed) ? parsed : DateTime.Today;
+            var sun = CalculateAstronomicalSunTimes(date, lat, lon);
+            var moon = OpordScreenSpec.Moon(date);
+            var values = new MetocValues(false, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                sun.Sunrise, sun.Sunset, sun.Bmnt, sun.Eent, moon.Phase, moon.Pct);
+            string day = OpordScreenSpec.DateInputText(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+            double daysAhead = (date.Date - DateTime.Today).TotalDays;
+            if (daysAhead > 15)
             {
-                targetDate = DateTime.Today;
+                return (values, BuilderI18n.T(
+                    "Prognoza pogody sięga 16 dni naprzód — na " + day + " Builder wpisał tylko Słońce i Księżyc.",
+                    "The forecast covers 16 days ahead — for " + day + " the Builder filled in only the Sun and the Moon."));
             }
-            string cleanDate = targetDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-            var moonInfo = CalculateMoonPhaseAndIllumination(targetDate);
-            var fallbackSun = CalculateAstronomicalSunTimes(targetDate, lat, lon);
-
-            string condText = BuilderI18n.T("Umiarkowane zachmurzenie, dobra widoczność", "Moderate cloud cover, good visibility");
-            string tempText = "-- °C";
-            string windText = "-- km/h";
-            string humPrecipText = "-- % / 0.0 mm";
-            string bmntStr = fallbackSun.Bmnt;
-            string srStr = fallbackSun.Sunrise;
-            string ssStr = fallbackSun.Sunset;
-            string eentStr = fallbackSun.Eent;
 
             try
             {
-                string latS = lat.ToString("0.0000", CultureInfo.InvariantCulture);
-                string lonS = lon.ToString("0.0000", CultureInfo.InvariantCulture);
+                // Archiwum Open-Meteo (ERA5) ma dane z kilkudniowym opóźnieniem — ostatni tydzień daje API prognozy,
+                // które sięga do 92 dni wstecz.
+                bool archive = daysAhead < -7;
+                string daily = "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min," +
+                               "sunrise,sunset,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant" +
+                               (archive ? "" : ",precipitation_probability_max");
+                string isoDay = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                string url = (archive ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast") +
+                    "?latitude=" + lat.ToString("0.0000", CultureInfo.InvariantCulture) +
+                    "&longitude=" + lon.ToString("0.0000", CultureInfo.InvariantCulture) +
+                    "&daily=" + daily +
+                    "&hourly=relative_humidity_2m,cloud_cover,surface_pressure" +
+                    "&timezone=auto&start_date=" + isoDay + "&end_date=" + isoDay;
 
-                double daysDiff = (targetDate.Date - DateTime.Today).TotalDays;
-                string baseUrl = (daysDiff < -2)
-                    ? "https://archive-api.open-meteo.com/v1/archive"
-                    : "https://api.open-meteo.com/v1/forecast";
-
-                string url = baseUrl +
-                    "?latitude=" + latS +
-                    "&longitude=" + lonS +
-                    "&daily=weathercode,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,precipitation_sum,precipitation_probability_max,windspeed_10m_max,windgusts_10m_max,winddirection_10m_dominant" +
-                    "&hourly=relativehumidity_2m,cloudcover,surface_pressure" +
-                    "&timezone=auto&start_date=" + cleanDate + "&end_date=" + cleanDate;
-
-                string rawJson = await Http.GetStringAsync(url);
-                if (JsonNode.Parse(rawJson) is JsonObject root && root["daily"] is JsonObject daily)
+                string raw = await Http.GetStringAsync(url);
+                if (JsonNode.Parse(raw) is not JsonObject root || root["daily"] is not JsonObject days)
                 {
-                    int wmoCode = GetFirstInt(daily["weathercode"], 2);
-                    double tMax = GetFirstDouble(daily["temperature_2m_max"], 15.0);
-                    double tMin = GetFirstDouble(daily["temperature_2m_min"], 6.0);
-                    double appMax = GetFirstDouble(daily["apparent_temperature_max"], tMax);
-                    double appMin = GetFirstDouble(daily["apparent_temperature_min"], tMin);
-                    double precipMm = GetFirstDouble(daily["precipitation_sum"], 0.0);
-                    int precipProb = GetFirstInt(daily["precipitation_probability_max"], precipMm > 0.2 ? 65 : 10);
-                    double windMaxKmh = GetFirstDouble(daily["windspeed_10m_max"], 12.0);
-                    double gustsMaxKmh = GetFirstDouble(daily["windgusts_10m_max"], windMaxKmh * 1.4);
-                    int windDeg = GetFirstInt(daily["winddirection_10m_dominant"], 270);
-
-                    string apiSr = GetFirstString(daily["sunrise"], "");
-                    string apiSs = GetFirstString(daily["sunset"], "");
-                    if (DateTime.TryParse(apiSr, out DateTime parsedSr))
-                    {
-                        srStr = parsedSr.ToString("HH:mm");
-                        bmntStr = parsedSr.AddMinutes(-34).ToString("HH:mm");
-                    }
-                    if (DateTime.TryParse(apiSs, out DateTime parsedSs))
-                    {
-                        ssStr = parsedSs.ToString("HH:mm");
-                        eentStr = parsedSs.AddMinutes(34).ToString("HH:mm");
-                    }
-
-                    int avgHumidity = 72;
-                    int avgClouds = 50;
-                    double avgPressure = 1013.0;
-                    if (root["hourly"] is JsonObject hourly)
-                    {
-                        avgHumidity = (int)Math.Round(GetAverageDouble(hourly["relativehumidity_2m"], 72.0));
-                        avgClouds = (int)Math.Round(GetAverageDouble(hourly["cloudcover"], 50.0));
-                        avgPressure = Math.Round(GetAverageDouble(hourly["surface_pressure"], 1013.0), 0);
-                    }
-
-                    string visEst = (wmoCode == 45 || wmoCode == 48)
-                        ? BuilderI18n.T("Ograniczona (mgła < 300m)", "Reduced (fog < 300m)")
-                        : (precipMm > 5.0 ? BuilderI18n.T("Umiarkowana (opady 1-3 km)", "Moderate (rain 1-3 km)") : BuilderI18n.T("Dobra (> 5 km)", "Good (> 5 km)"));
-
-                    condText = DecodeWmoWeatherCode(wmoCode) + string.Format(
-                        CultureInfo.InvariantCulture,
-                        BuilderI18n.T(" | Zachmurzenie: {0}% | Widoczność: {1} | QNH: {2:0} hPa", " | Clouds: {0}% | Visibility: {1} | QNH: {2:0} hPa"),
-                        avgClouds, visEst, avgPressure);
-
-                    tempText = string.Format(
-                        CultureInfo.InvariantCulture,
-                        BuilderI18n.T("{0:0.0}°C .. {1:0.0}°C  (Odczuwalna: {2:0.0}°C .. {3:0.0}°C)", "{0:0.0}°C .. {1:0.0}°C  (Feels like: {2:0.0}°C .. {3:0.0}°C)"),
-                        tMin, tMax, appMin, appMax);
-
-                    double windMs = windMaxKmh / 3.6;
-                    double gustsMs = gustsMaxKmh / 3.6;
-                    string dirCardinal = DegreesToCardinal(windDeg);
-                    windText = string.Format(
-                        CultureInfo.InvariantCulture,
-                        BuilderI18n.T(
-                            "{0:0.0} km/h ({1:0.0} m/s)  |  Porywy: {2:0.0} km/h ({3:0.0} m/s)  |  Kierunek: {4}° ({5})",
-                            "{0:0.0} km/h ({1:0.0} m/s)  |  Gusts: {2:0.0} km/h ({3:0.0} m/s)  |  Dir: {4}° ({5})"),
-                        windMaxKmh, windMs, gustsMaxKmh, gustsMs, windDeg, dirCardinal);
-
-                    humPrecipText = string.Format(
-                        CultureInfo.InvariantCulture,
-                        BuilderI18n.T(
-                            "Wilgotność: ~{0}%  |  Opady: {1:0.0} mm (Szansa: {2}%)",
-                            "Humidity: ~{0}%  |  Precip: {1:0.0} mm (Chance: {2}%)"),
-                        avgHumidity, precipMm, precipProb);
+                    return (values, BuilderI18n.T(
+                        "Open-Meteo nie zwróciło prognozy na " + day + " — Builder wpisał tylko Słońce i Księżyc.",
+                        "Open-Meteo returned no forecast for " + day + " — the Builder filled in only the Sun and the Moon."));
                 }
+
+                int? code = FirstInt(days["weather_code"] ?? days["weathercode"]);
+                double? tMax = First(days["temperature_2m_max"]);
+                double? tMin = First(days["temperature_2m_min"]);
+                if (code == null && tMax == null && tMin == null)
+                {
+                    return (values, BuilderI18n.T(
+                        "Open-Meteo nie ma jeszcze danych na " + day + " — Builder wpisał tylko Słońce i Księżyc.",
+                        "Open-Meteo has no data for " + day + " yet — the Builder filled in only the Sun and the Moon."));
+                }
+
+                string sunrise = values.Sunrise, sunset = values.Sunset, bmnt = values.Bmnt, eent = values.Eent;
+                if (DateTime.TryParse(FirstText(days["sunrise"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime sr))
+                {
+                    sunrise = sr.ToString("HH:mm", CultureInfo.InvariantCulture);
+                    bmnt = sr.AddMinutes(-34).ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
+                if (DateTime.TryParse(FirstText(days["sunset"]), CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime ss))
+                {
+                    sunset = ss.ToString("HH:mm", CultureInfo.InvariantCulture);
+                    eent = ss.AddMinutes(34).ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
+
+                int? humidity = null, clouds = null;
+                double? pressure = null;
+                if (root["hourly"] is JsonObject hourly)
+                {
+                    double? h = Average(hourly["relative_humidity_2m"] ?? hourly["relativehumidity_2m"]);
+                    double? c = Average(hourly["cloud_cover"] ?? hourly["cloudcover"]);
+                    humidity = h.HasValue ? (int)Math.Round(h.Value) : null;
+                    clouds = c.HasValue ? (int)Math.Round(c.Value) : null;
+                    pressure = Average(hourly["surface_pressure"]);
+                }
+                double? windKmh = First(days["wind_speed_10m_max"] ?? days["windspeed_10m_max"]);
+                double? gustKmh = First(days["wind_gusts_10m_max"] ?? days["windgusts_10m_max"]);
+
+                var forecast = values with
+                {
+                    ForecastOk = true,
+                    WeatherCode = code,
+                    CloudsPct = clouds,
+                    PressureHpa = pressure,
+                    TempMin = tMin,
+                    TempMax = tMax,
+                    FeelsMin = First(days["apparent_temperature_min"]),
+                    FeelsMax = First(days["apparent_temperature_max"]),
+                    HumidityPct = humidity,
+                    PrecipMm = First(days["precipitation_sum"]),
+                    PrecipChancePct = FirstInt(days["precipitation_probability_max"]),
+                    WindDeg = FirstInt(days["wind_direction_10m_dominant"] ?? days["winddirection_10m_dominant"]),
+                    WindMs = windKmh / 3.6,
+                    GustMs = gustKmh / 3.6,
+                    Sunrise = sunrise,
+                    Sunset = sunset,
+                    Bmnt = bmnt,
+                    Eent = eent
+                };
+                return (forecast, "");
             }
-            catch { }
-
-            string sunLine = string.Format(
-                BuilderI18n.T(
-                    "BMNT (Świt): {0}  |  ☀️ Wschód (SR): {1}  |  🌇 Zachód (SS): {2}  |  EENT (Zmierzch NVG): {3}",
-                    "BMNT (Dawn): {0}  |  ☀️ Sunrise (SR): {1}  |  🌇 Sunset (SS): {2}  |  EENT (Dusk NVG): {3}"),
-                bmntStr, srStr, ssStr, eentStr);
-
-            string locDisplay = string.IsNullOrWhiteSpace(locationLabel)
-                ? string.Format(CultureInfo.InvariantCulture, "{0:0.0000}°N, {1:0.0000}°E", lat, lon)
-                : string.Format(CultureInfo.InvariantCulture, "{0} ({1:0.0000}°N, {2:0.0000}°E)", locationLabel, lat, lon);
-
-            var sb = new StringBuilder();
-            sb.AppendLine(BuilderI18n.T(
-                "🌦️ [PROGNOZA POGODY I DANE ŚWIETLNE METOC — " + cleanDate + "]",
-                "🌦️ [METOC WEATHER & LIGHT REPORT — " + cleanDate + "]"));
-            sb.AppendLine(BuilderI18n.T("• Rejon AO: ", "• AO Region: ") + locDisplay);
-            sb.AppendLine(BuilderI18n.T("• Zjawiska i widoczność: ", "• Conditions & Visibility: ") + condText);
-            sb.AppendLine(BuilderI18n.T("• Temperatura: ", "• Temperature: ") + tempText);
-            sb.AppendLine(BuilderI18n.T("• Wiatr: ", "• Wind: ") + windText);
-            sb.AppendLine(BuilderI18n.T("• Wilgotność i opady: ", "• Humidity & Precip: ") + humPrecipText);
-            sb.AppendLine(BuilderI18n.T("• Słońce (BMNT / Wschód / Zachód / EENT): ", "• Sun (BMNT / SR / SS / EENT): ") + sunLine);
-            sb.AppendLine(BuilderI18n.T("• Faza Księżyca i NVG: ", "• Moon Phase & NVG: ") + moonInfo.FullText);
-
-            return new MetocReportData
+            catch (Exception)
             {
-                DateIso = cleanDate,
-                LocationLabel = locDisplay,
-                Latitude = lat,
-                Longitude = lon,
-                ConditionText = condText,
-                TempRangeText = tempText,
-                WindText = windText,
-                HumidityAndPrecipText = humPrecipText,
-                SunTimesText = sunLine,
-                MoonPhaseText = moonInfo.FullText,
-                FullTacticalSummary = sb.ToString().TrimEnd()
-            };
-        }
-
-        private static (string PhaseName, int IlluminationPct, string FullText) CalculateMoonPhaseAndIllumination(DateTime date)
-        {
-            DateTime knownNewMoon = new DateTime(2000, 1, 6, 18, 14, 0, DateTimeKind.Utc);
-            DateTime sampleUtc = new DateTime(date.Year, date.Month, date.Day, 22, 0, 0, DateTimeKind.Utc);
-            double synodicMonth = 29.53058867;
-            double daysSince = (sampleUtc - knownNewMoon).TotalDays;
-            double cyclePos = ((daysSince % synodicMonth) + synodicMonth) % synodicMonth;
-            double phaseFraction = cyclePos / synodicMonth;
-
-            double illumFraction = 0.5 * (1.0 - Math.Cos(2.0 * Math.PI * phaseFraction));
-            int illumPct = (int)Math.Round(illumFraction * 100.0);
-
-            string phasePl;
-            string phaseEn;
-            string icon;
-            if (phaseFraction < 0.04 || phaseFraction >= 0.96) { icon = "🌑"; phasePl = "Nów (New Moon)"; phaseEn = "New Moon"; }
-            else if (phaseFraction < 0.21) { icon = "🌒"; phasePl = "Przybywający Sierp"; phaseEn = "Waxing Crescent"; }
-            else if (phaseFraction < 0.29) { icon = "🌓"; phasePl = "Pierwsza Kwadra"; phaseEn = "First Quarter"; }
-            else if (phaseFraction < 0.46) { icon = "🌔"; phasePl = "Przybywający Garb"; phaseEn = "Waxing Gibbous"; }
-            else if (phaseFraction < 0.54) { icon = "🌕"; phasePl = "Pełnia (Full Moon)"; phaseEn = "Full Moon"; }
-            else if (phaseFraction < 0.71) { icon = "🌖"; phasePl = "Ubywający Garb"; phaseEn = "Waning Gibbous"; }
-            else if (phaseFraction < 0.79) { icon = "🌗"; phasePl = "Trzecia Kwadra"; phaseEn = "Last Quarter"; }
-            else { icon = "🌘"; phasePl = "Ubywający Sierp"; phaseEn = "Waning Crescent"; }
-
-            string nvgRating = illumPct >= 55
-                ? BuilderI18n.T("Dobra widoczność pasywna NVG", "Good passive NVG visibility")
-                : (illumPct >= 20 ? BuilderI18n.T("Umiarkowana jasność nocna", "Moderate ambient light") : BuilderI18n.T("Ciemna noc (zalecane IR)", "Dark night (IR recommended)"));
-
-            string phaseLabel = BuilderI18n.T(phasePl, phaseEn);
-            string full = string.Format(
-                CultureInfo.InvariantCulture,
-                BuilderI18n.T("{0} {1}  |  Iluminacja: {2}%  |  {3}", "{0} {1}  |  Illumination: {2}%  |  {3}"),
-                icon, phaseLabel, illumPct, nvgRating);
-            return (phaseLabel, illumPct, full);
+                return (values, BuilderI18n.T(
+                    "Nie udało się pobrać prognozy — sprawdź połączenie z internetem. Builder wpisał tylko Słońce i Księżyc.",
+                    "Could not download the forecast — check the internet connection. The Builder filled in only the Sun and the Moon."));
+            }
         }
 
         private static (string Bmnt, string Sunrise, string Sunset, string Eent) CalculateAstronomicalSunTimes(DateTime date, double lat, double lon)
@@ -886,52 +721,53 @@ namespace FieldTakHub.Builder.Services
                 TimeSpan eentTs = TimeSpan.FromMinutes(Math.Clamp(ssMinutes + 34, 0, 1439));
 
                 return (
-                    string.Format("{0:D2}:{1:D2}", bmntTs.Hours, bmntTs.Minutes),
-                    string.Format("{0:D2}:{1:D2}", srTs.Hours, srTs.Minutes),
-                    string.Format("{0:D2}:{1:D2}", ssTs.Hours, ssTs.Minutes),
-                    string.Format("{0:D2}:{1:D2}", eentTs.Hours, eentTs.Minutes)
+                    string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}", bmntTs.Hours, bmntTs.Minutes),
+                    string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}", srTs.Hours, srTs.Minutes),
+                    string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}", ssTs.Hours, ssTs.Minutes),
+                    string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}", eentTs.Hours, eentTs.Minutes)
                 );
             }
-            catch { return ("05:45", "06:20", "18:10", "18:45"); }
+            catch { return ("", "", "", ""); }
         }
 
-        private static string DecodeWmoWeatherCode(int code) => code switch
+        private static double? First(JsonNode n)
         {
-            0 => BuilderI18n.T("☀️ Bezchmurnie", "☀️ Clear sky"),
-            1 => BuilderI18n.T("🌤️ Przeważnie słonecznie", "🌤️ Mainly clear"),
-            2 => BuilderI18n.T("⛅ Częściowe zachmurzenie", "⛅ Partly cloudy"),
-            3 => BuilderI18n.T("☁️ Pochmurno", "☁️ Overcast"),
-            45 or 48 => BuilderI18n.T("🌫️ Mgła", "🌫️ Fog"),
-            51 or 53 or 55 => BuilderI18n.T("🌦️ Mżawka", "🌦️ Drizzle"),
-            61 or 63 or 65 => BuilderI18n.T("🌧️ Opady deszczu", "🌧️ Rain"),
-            71 or 73 or 75 or 77 => BuilderI18n.T("❄️ Opady śniegu", "❄️ Snowfall"),
-            80 or 81 or 82 => BuilderI18n.T("🌧️ Przelotny deszcz", "🌧️ Rain showers"),
-            95 or 96 or 99 => BuilderI18n.T("⛈️ Burza", "⛈️ Thunderstorm"),
-            _ => BuilderI18n.T("⛅ Zmienne zachmurzenie", "⛅ Variable cloudiness")
-        };
-
-        private static string DegreesToCardinal(int deg)
-        {
-            string[] dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-            return dirs[(int)Math.Round(((deg % 360) + 360) % 360 / 45.0) % 8];
+            try
+            {
+                if (n is JsonArray a && a.Count > 0 && a[0] is JsonNode v &&
+                    double.TryParse(v.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
+                    return d;
+            }
+            catch { }
+            return null;
         }
 
-        private static double GetFirstDouble(JsonNode n, double fb) { try { if (n is JsonArray a && a.Count > 0 && a[0] != null) return Convert.ToDouble(a[0].ToString(), CultureInfo.InvariantCulture); } catch { } return fb; }
-        private static int GetFirstInt(JsonNode n, int fb) { try { if (n is JsonArray a && a.Count > 0 && a[0] != null) return (int)Math.Round(Convert.ToDouble(a[0].ToString(), CultureInfo.InvariantCulture)); } catch { } return fb; }
-        private static string GetFirstString(JsonNode n, string fb) { try { if (n is JsonArray a && a.Count > 0 && a[0] != null) return a[0].ToString(); } catch { } return fb; }
-        private static double GetAverageDouble(JsonNode n, double fb)
+        private static int? FirstInt(JsonNode n)
+        {
+            double? d = First(n);
+            return d.HasValue ? (int)Math.Round(d.Value) : null;
+        }
+
+        private static string FirstText(JsonNode n)
+        {
+            try { if (n is JsonArray a && a.Count > 0 && a[0] is JsonNode v) return v.ToString(); } catch { }
+            return "";
+        }
+
+        private static double? Average(JsonNode n)
         {
             try
             {
                 if (n is JsonArray a && a.Count > 0)
                 {
                     var v = new List<double>();
-                    foreach (var x in a) if (x != null && double.TryParse(x.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out double d)) v.Add(d);
+                    foreach (var x in a)
+                        if (x != null && double.TryParse(x.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) v.Add(d);
                     if (v.Count > 0) return v.Average();
                 }
             }
             catch { }
-            return fb;
+            return null;
         }
     }
 
@@ -958,27 +794,43 @@ namespace FieldTakHub.Builder.Services
 
     internal sealed class OpordCodewordRow
     {
-        public string CodeWord { get; set; } = "ZAMEK";
-        public string CodeLetter { get; set; } = "A";
-        public string CodeDigit { get; set; } = "1";
-        public string DuressWord { get; set; } = "SPALONY";
+        public string CodeWord { get; set; } = "";
+        public string CodeLetter { get; set; } = "";
+        public string CodeDigit { get; set; } = "";
+        public string DuressWord { get; set; } = "";
     }
 
-    // Każdy dzień operacji posiada własny, w 100% niezależny zestaw wszystkich sekcji rozkazu OPORD!
+    /// <summary>Kanał łączności z własnej tabeli dnia („Własne kanały w tym rozkazie”) — te same pola co kanał w karcie strony.</summary>
+    internal sealed class OpordChannelRow
+    {
+        public string RoleName { get; set; } = "";
+        public string BandType { get; set; } = "";
+        public string FreqMhz { get; set; } = "";
+        public string ToneOrCode { get; set; } = "";
+    }
+
+    // Każdy dzień operacji posiada własny, w 100% niezależny zestaw wszystkich sekcji rozkazu OPORD.
+    // Pola z komentarzem „telefon” czyta aplikacja Android z opord.json (Opord.kt) — nazw nie zmieniać.
     internal sealed class OpordDayPlanModel
     {
         public string MetocQuickSummary { get; set; } = "";
         public string CoordinationMeasures { get; set; } = "";
 
+        // Telefon: kanały dnia. Builder wypełnia je przy eksporcie z tabeli kanałów (karta strony albo własne kanały dnia).
         public string PrimaryChannel { get; set; } = "";
         public string AlternateChannel { get; set; } = "";
         public string HqChannel { get; set; } = "";
         public string SyncedCommsMatrixSummary { get; set; } = "";
         public bool IncludeCustomChannelsTable { get; set; } = false;
         public string CustomChannelsTableText { get; set; } = "";
+        public List<OpordChannelRow> CustomChannels { get; set; } = new List<OpordChannelRow>();
+
+        // Załącznik 3 (mapa) dnia. Obraz leży w pliku projektu raz (OpordProjectStore), dzień trzyma tylko jego skrót.
         public bool IncludeAnnex3Map { get; set; } = false;
-        public string Annex3MapImagePath { get; set; } = "";
+        public string Annex3MapTitle { get; set; } = "Mapa taktyczna rejonu działań (AO)";
         public string Annex3MapNotes { get; set; } = "Mapa taktyczna z siatką współrzędnych i granicą AO.";
+        public string Annex3MapImageId { get; set; } = "";
+        public string Annex3MapSource { get; set; } = "";
 
         public string DayTitle { get; set; } = "Dzień 1";
         public bool IncludeInExport { get; set; } = true;
@@ -993,18 +845,22 @@ namespace FieldTakHub.Builder.Services
         public string MapReferences { get; set; } = "Mapa Taktyczna MGRS 1:5000 (W załączeniu .FTAK / .KMZ / .GPX)";
         public string DaySpecificTasks { get; set; } = "• 08:30 — Odprawa sztabowa i sprawdzenie łączności\n• 09:00 — Wejście w rejon działań\n• 14:00 — Rotacja i realizacja zadań głównych";
 
-        // I. Sytuacja i METOC dnia
+        // I. Sytuacja i METOC dnia. Pusta miejscowość = rejon to obszar AO zaznaczony w generatorze map.
         public string LocationName { get; set; } = "";
-        public string LocationLat { get; set; } = "49.8494";
-        public string LocationLon { get; set; } = "18.8127";
+        public string LocationLat { get; set; } = "";
+        public string LocationLon { get; set; } = "";
         public string AreaOfInterestPoiDesc { get; set; } = "Punkty kluczowe (FOB, Respawn, OBJ ALPHA, LZ) zdefiniowane w załączonym pliku .KMZ (ATAK) oraz .GPX (Garmin/Suunto).";
         public string TerrainAndWeather { get; set; } = "Wielkość AO: ok. 2x2 km. Rodzaj: las mieszany, polany, zabudowania leśne. Ukształtowanie: pagórkowate ze skarpami.";
-        public string MetocCondition { get; set; } = "Brak pobranego raportu (kliknij przycisk METOC dla tego dnia)";
-        public string MetocTemperature { get; set; } = "-";
-        public string MetocWind { get; set; } = "-";
-        public string MetocHumidityPrecip { get; set; } = "-";
-        public string MetocSunTimes { get; set; } = "-";
-        public string MetocMoonPhase { get; set; } = "-";
+        public string MetocCondition { get; set; } = "";
+        public string MetocTemperature { get; set; } = "";
+        public string MetocWind { get; set; } = "";
+        public string MetocHumidityPrecip { get; set; } = "";
+        public string MetocSunTimes { get; set; } = "";
+        public string MetocMoonPhase { get; set; } = "";
+        /// <summary>Skąd i kiedy jest pogoda dnia („Open-Meteo · pobrano 29.11 14:31”).</summary>
+        public string MetocSource { get; set; } = "";
+        /// <summary>Dzień, na który pobrano pogodę — po zmianie daty dnia ekran prosi o nową prognozę.</summary>
+        public string MetocForDate { get; set; } = "";
         public string EnemyForces { get; set; } = "1. Skład, dyspozycja i siła: Pluton lekki przeciwnika podzielony na patrole 4-6 osobowe.\n2. Lokalizacje i możliwości: Posterunki na skrzyżowaniach dróg.\n3. Kursy działań wroga (COA): Obrona rejonu centralnego i zasadzki.";
         public string FriendlyForces { get; set; } = "1. Misja i zamiar wyższego dowództwa (HQ): Opanowanie i kontrola sektora przed zmrokiem.\n2. Misja sąsiednich jednostek: Wsparcie na skrzydłach.";
 
@@ -1113,13 +969,13 @@ namespace FieldTakHub.Builder.Services
     }
 
     // =========================================================================
-    // 5. ZARZĄDCA OPORD v3.3 — CZĘŚĆ 1 (LOGIKA NIEZALEŻNYCH DNI, KLONOWANIE DNIA, HTML A4, DISCORD)
+    // 5. ROZKAZY STRON: MODELE W PAMIĘCI, NOWE DNI, WZORY PL/EN I SERWER LAN OPORD
+    //    Zapis do pliku projektu — OpordProjectStore, wydruk i Discord — OpordExport, ekran — OpordView.
     // =========================================================================
     internal static partial class OpordBuilderManager
     {
         private static readonly Dictionary<string, OpordParagraphModel> ModelsByFaction = new Dictionary<string, OpordParagraphModel>(StringComparer.OrdinalIgnoreCase);
         private static string _activeOpordFaction = "BLUFOR";
-        private static Border _cachedOpordOverlay;
 
         private static TcpListener _opordLanListener;
         private static volatile bool _opordLanServerRunning;
@@ -1140,48 +996,65 @@ namespace FieldTakHub.Builder.Services
             ("Czujka", "Przechodnie", "Przewodzi podczas marszu, koryguje trasę, szuka przejścia, wypatruje zagrożenia z przodu.")
         };
 
-        public static void ResetAllOpordsToZeroState(Window win)
+        /// <summary>Strona, której rozkaz jest na ekranie. Serwer LAN wydaje go dla adresu bez nazwy strony.</summary>
+        internal static string ActiveOpordFactionName
         {
-            try
-            {
-                ModelsByFaction.Clear();
-                _activeOpordFaction = "BLUFOR";
-
-                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldTakHub");
-                if (Directory.Exists(appData))
-                {
-                    foreach (string f in Directory.GetFiles(appData, "opord_*.json", SearchOption.TopDirectoryOnly))
-                    {
-                        try { File.Delete(f); } catch { }
-                    }
-                }
-
-                if (win != null)
-                {
-                    string sourceDir = TacticalConfigPanel.GetPrimarySourceDirectory(win);
-                    string factionsDir = Path.Combine(sourceDir, "factions");
-                    if (Directory.Exists(factionsDir))
-                    {
-                        foreach (string f in Directory.GetFiles(factionsDir, "*opord*", SearchOption.AllDirectories))
-                        {
-                            try { File.Delete(f); } catch { }
-                        }
-                    }
-                }
-
-                if (_cachedOpordOverlay != null)
-                {
-                    if (VisualTreeHelper.GetParent(_cachedOpordOverlay) is Panel parentPanel)
-                    {
-                        parentPanel.Children.Remove(_cachedOpordOverlay);
-                    }
-                    _cachedOpordOverlay = null;
-                }
-            }
-            catch { }
+            get => _activeOpordFaction;
+            set => _activeOpordFaction = string.IsNullOrWhiteSpace(value) ? "BLUFOR" : value.Trim();
         }
 
-        private static readonly (string Pl, string En)[] OpordBilingualPairs = new (string Pl, string En)[]
+        /// <summary>Ekran „Rozkaz OPORD” — jeden na okno. Pasek boczny i dawny wtryskiwacz modułów pytają o niego przy przełączaniu.</summary>
+        public static Border CreateOrGetOpordOverlayView(Window win)
+        {
+            if (win != null) _lastActiveWindowRef = win;
+            return OpordView.GetOrCreate(win);
+        }
+
+        internal static IReadOnlyCollection<OpordParagraphModel> AllModels => ModelsByFaction.Values;
+
+        /// <summary>Rozkazy z pliku projektu albo z autozapisu sesji — zastępują wszystkie dotychczasowe.</summary>
+        internal static void ReplaceModels(IEnumerable<OpordParagraphModel> models)
+        {
+            ModelsByFaction.Clear();
+            foreach (var model in models ?? Enumerable.Empty<OpordParagraphModel>())
+            {
+                string key = (model?.TargetFaction ?? "").Trim();
+                if (key.Length == 0 || ModelsByFaction.ContainsKey(key)) continue;
+                model.TargetFaction = key;
+                EnsureDefaultCollectionsInitialized(model);
+                ModelsByFaction[key] = model;
+            }
+        }
+
+        internal static void ClearModels() => ModelsByFaction.Clear();
+
+        /// <summary>
+        /// Zmiana nazwy strony w karcie generatora paczek: rozkaz idzie za stroną (wcześniej strona po zmianie nazwy dostawała
+        /// nowy, pusty rozkaz, a stary zostawał pod dawną nazwą). Wywołujący sprawdza, że żadna inna strona nie nosi nowej nazwy.
+        /// </summary>
+        internal static bool RenameModel(string oldName, string newName)
+        {
+            string from = (oldName ?? "").Trim();
+            string to = (newName ?? "").Trim();
+            if (from.Length == 0 || to.Length == 0 || string.Equals(from, to, StringComparison.Ordinal)) return false;
+            if (!ModelsByFaction.TryGetValue(from, out var model)) return false;
+
+            ModelsByFaction.Remove(from);
+            ModelsByFaction.Remove(to);
+            foreach (var day in model.Days ?? new List<OpordDayPlanModel>())
+            {
+                string who = (day.MissionWho ?? "").Trim();
+                if (string.Equals(who, "Drużyna " + from, StringComparison.OrdinalIgnoreCase)) day.MissionWho = "Drużyna " + to;
+                else if (string.Equals(who, "Squad " + from, StringComparison.OrdinalIgnoreCase)) day.MissionWho = "Squad " + to;
+                day.MissionFullStatement = MissionSentence(day);
+            }
+            model.TargetFaction = to;
+            ModelsByFaction[to] = model;
+            if (string.Equals(_activeOpordFaction, from, StringComparison.OrdinalIgnoreCase)) _activeOpordFaction = to;
+            return true;
+        }
+
+        internal static readonly (string Pl, string En)[] OpordBilingualPairs = new (string Pl, string En)[]
         {
             // Nazwy ról drużynowych i trybów pracy
             ("Lider (Dowódca polowy)", "Leader (Field Commander)"),
@@ -1214,14 +1087,14 @@ namespace FieldTakHub.Builder.Services
             ("Odpowiada za ustanawianie obrony w trakcie postoju: rozstawienie na sektory, wysunięcie czujki, obstawianie wzgórz.", "Establishes 360° perimeter defense during halts, assigns sectors and outposts."),
             ("Przewodzi podczas marszu, koryguje trasę, szuka przejścia, wypatruje zagrożenia z przodu.", "Leads the formation on the move, picks safe terrain paths, and spots forward threats."),
 
-            // Domyślny sprzęt w Tabeli Składu
+            // Domyślny sprzęt w tabeli składu
             ("Karabinek szturmowy + ATAK", "Assault Rifle + ATAK"),
             ("Karabinek szturmowy + Garmin/ATAK", "Assault Rifle + Garmin/ATAK"),
             ("Karabinek szturmowy + Radio DualBand + LoRa", "Assault Rifle + DualBand Radio + LoRa"),
             ("DMR / Wsparcie + Pakiet Medyczny", "DMR / Support + Medic Kit"),
             ("Karabinek szturmowy + Radio", "Assault Rifle + Radio"),
 
-            // Domyślne teksty sekcji OPORD
+            // Wzory treści nowego rozkazu
             ("JAWNE / UNCLASSIFIED — MILSIM DRUŻYNOWY OPORD", "UNCLASSIFIED / JAWNE — MILSIM SQUAD OPORD"),
             ("TOC / SZTAB DRUŻYNY", "TOC / SQUAD HQ"),
             ("Mapa Taktyczna MGRS 1:5000 (W załączeniu .FTAK / .KMZ / .GPX)", "1:5000 MGRS Tactical Map (Attached in .FTAK / .KMZ / .GPX)"),
@@ -1239,6 +1112,8 @@ namespace FieldTakHub.Builder.Services
             ("• Zadanie poboczne 1: Rozpoznanie stanowisk dowodzenia wroga (Foto).\n• Zadanie poboczne 2: Przejęcie pojemnika fabularnego (szczegóły w Załączniku 2).", "• Secondary Task 1: Photographic recon of enemy command posts (Photo).\n• Secondary Task 2: Secure mission container (details in Annex 2)."),
             ("Jedziemy działać zespołowo, przećwiczyć nawigację MGRS/ATAK i zrealizować 100% zadań głównych bez zbędnych strat.", "Operate as a cohesive squad, practice MGRS/ATAK navigation, and accomplish 100% of primary objectives with minimal casualties."),
             ("Priorytety i styl działania: Skryte przemieszczanie czujką z przodu. Unikamy niepotrzebnego kontaktu ogniowego podczas marszu do celu.", "Priorities & style of action: Stealth movement with pointman ahead. Avoid unnecessary firefights while moving to the objective."),
+            ("• Sekcja Szturmowa: Wejście na obiekt i czyszczenie przedpola.\n• Wsparcie / DMR: Osłona skrzydeł.", "• Assault section: Enter the objective and clear the approach.\n• Support / DMR: Cover the flanks."),
+            ("• Obowiązkowa ochrona wzroku przez cały czas trwania gry.\n• Weryfikacja pozycji sojuszników w ATAK.", "• Eye protection at all times during the game.\n• Check friendly positions in ATAK."),
             ("Dowódca (Lider)  ->  1. Zastępca (Navi / RTO)  ->  2. Zastępca (Dowódca sekcji)", "Squad Leader  ->  1st Deputy (Navi / RTO)  ->  2nd Deputy (Fireteam Leader)"),
             ("• OBJ ALPHA = 'ZAMEK'   |   • Punkt Zbiórki (RP) = 'KUŹNIA'   |   • FOB / Respawn = 'BAZA'", "• OBJ ALPHA = 'CASTLE'   |   • Rally Point (RP) = 'FORGE'   |   • FOB / Respawn = 'BASE'"),
             ("a) Werbalne (Wywołanie - Odpowiedź - Potwierdzenie): GROM - BŁYSK - TARCZA (Suma cyfr: 7)\nb) Niewerbalne (Wywołanie - Odzew): 2 błyski czerwonym światłem - 1 błysk + podniesienie lewej ręki", "a) Verbal (Challenge - Reply - Confirm): THUNDER - FLASH - SHIELD (Running number: 7)\nb) Non-verbal (Challenge - Reply): 2 red light flashes - 1 flash + raised left hand"),
@@ -1247,13 +1122,16 @@ namespace FieldTakHub.Builder.Services
             ("SZPEJLISTA: Okulary ochronne, czerwona szmatka (dead-rag), latarka czerwona, radio PMR/VHF, telefon z Field TAK Hub & ATAK-CIV, kompas.", "GEAR CHECKLIST: Eyepro, red dead-rag, red flashlight, PMR/VHF radio, phone with Field TAK Hub & ATAK-CIV, compass."),
             ("Wyposażenie specjalne: Rekwizyty misyjne ze sztabu, znaczniki chemiczne (lightstick), aparat/telefon dla Fotografa.", "Special equipment: HQ mission props, chemlights, camera/phone for Photographer."),
             ("1. Parking: Zgodnie z pinezką zbiórki w paczce .GPX / .KMZ.\n2. Odległość z parkingu na miejsce gry: ok. 300 m.\n3. Transport: Auto 1, Auto 2.", "1. Parking: At the rally pin in the .GPX / .KMZ package.\n2. Distance from parking to AO: approx. 300 m.\n3. Vehicles: Car 1, Car 2."),
-            ("ZAŁĄCZNIK 2 — OPRACOWANIE ZADAŃ:\n• Analiza priorytetów punktowych, okna czasowe na wykonanie misji specjalnych oraz podział zespołów na zadania równoległe.", "ANNEX 2 — TASKS BREAKDOWN:\n• Objective scoring priority analysis, time windows for special missions, and fireteam split for parallel tasks.")
+            ("ZAŁĄCZNIK 2 — OPRACOWANIE ZADAŃ:\n• Analiza priorytetów punktowych, okna czasowe na wykonanie misji specjalnych oraz podział zespołów na zadania równoległe.", "ANNEX 2 — TASKS BREAKDOWN:\n• Objective scoring priority analysis, time windows for special missions, and fireteam split for parallel tasks."),
+            ("Mapa taktyczna rejonu działań (AO)", "Tactical map of the area of operations (AO)"),
+            ("Mapa taktyczna z siatką współrzędnych i granicą AO.", "Tactical map with the coordinate grid and the AO boundary.")
         };
 
-        private static string MapBilingualString(string currentVal, bool toEn)
+        /// <summary>Wzór treści w drugim języku (te same wzory co w nowym rozkazie); tekst organizatora zostaje bez zmian.</summary>
+        internal static string MapBilingualString(string currentVal, bool toEn)
         {
             if (string.IsNullOrWhiteSpace(currentVal)) return currentVal;
-            string trimmed = currentVal.Trim();
+            string trimmed = currentVal.Replace("\r\n", "\n").Trim();
 
             foreach (var pair in OpordBilingualPairs)
             {
@@ -1276,370 +1154,237 @@ namespace FieldTakHub.Builder.Services
             return currentVal;
         }
 
-        public static void TranslateOpordModelToCurrentLanguage(OpordParagraphModel m)
+        /// <summary>
+        /// Wzory treści w języku interfejsu (po przełączeniu PL/EN). Zmienia tylko teksty równe wzorom. Zwraca true, gdy coś
+        /// się zmieniło — ekran zapisuje wtedy projekt. Zadanie główne powstaje zawsze z pól 5W (dawniej to pole nadpisywało
+        /// tekst wpisany ręcznie w „B. Główne zadanie”).
+        /// </summary>
+        public static bool TranslateOpordModelToCurrentLanguage(OpordParagraphModel m)
         {
-            if (m == null || m.Days == null) return;
+            if (m == null || m.Days == null) return false;
             bool toEn = string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
+            bool changed = false;
+
+            string Map(string value)
+            {
+                string mapped = MapBilingualString(value, toEn);
+                if (!string.Equals(mapped, value, StringComparison.Ordinal)) changed = true;
+                return mapped;
+            }
 
             foreach (var d in m.Days)
             {
-                d.DayTitle = MapBilingualString(d.DayTitle, toEn);
-                d.Classification = MapBilingualString(d.Classification, toEn);
-                d.IssuingHq = MapBilingualString(d.IssuingHq, toEn);
-                d.MapReferences = MapBilingualString(d.MapReferences, toEn);
-                d.DaySpecificTasks = MapBilingualString(d.DaySpecificTasks, toEn);
-                d.AreaOfInterestPoiDesc = MapBilingualString(d.AreaOfInterestPoiDesc, toEn);
-                d.TerrainAndWeather = MapBilingualString(d.TerrainAndWeather, toEn);
-                d.MetocCondition = MapBilingualString(d.MetocCondition, toEn);
-                d.EnemyForces = MapBilingualString(d.EnemyForces, toEn);
-                d.FriendlyForces = MapBilingualString(d.FriendlyForces, toEn);
-                d.MissionLoreDesc = MapBilingualString(d.MissionLoreDesc, toEn);
-                d.MissionWho = MapBilingualString(d.MissionWho, toEn);
-                d.MissionWhat = MapBilingualString(d.MissionWhat, toEn);
-                d.MissionWhen = MapBilingualString(d.MissionWhen, toEn);
-                d.MissionWhere = MapBilingualString(d.MissionWhere, toEn);
-                d.MissionWhy = MapBilingualString(d.MissionWhy, toEn);
-                d.MissionFullStatement = Compose5WMissionTextForDay(d);
-                d.AdditionalTasksSummary = MapBilingualString(d.AdditionalTasksSummary, toEn);
-                d.CommandersIntent = MapBilingualString(d.CommandersIntent, toEn);
-                d.ConceptOfOperations = MapBilingualString(d.ConceptOfOperations, toEn);
-                d.SuccessionOfCommand = MapBilingualString(d.SuccessionOfCommand, toEn);
-                d.TargetCodeNames = MapBilingualString(d.TargetCodeNames, toEn);
-                d.ChallengeAndPassword = MapBilingualString(d.ChallengeAndPassword, toEn);
-                d.MedevacRules = MapBilingualString(d.MedevacRules, toEn);
-                d.RespawnAndSupply = MapBilingualString(d.RespawnAndSupply, toEn);
-                d.SquadGearChecklist = MapBilingualString(d.SquadGearChecklist, toEn);
-                d.SpecialEquipment = MapBilingualString(d.SpecialEquipment, toEn);
-                d.TravelAndParking = MapBilingualString(d.TravelAndParking, toEn);
-                d.Annex2TasksAnalysis = MapBilingualString(d.Annex2TasksAnalysis, toEn);
+                d.DayTitle = Map(d.DayTitle);
+                d.Classification = Map(d.Classification);
+                d.IssuingHq = Map(d.IssuingHq);
+                d.MapReferences = Map(d.MapReferences);
+                d.DaySpecificTasks = Map(d.DaySpecificTasks);
+                d.AreaOfInterestPoiDesc = Map(d.AreaOfInterestPoiDesc);
+                d.TerrainAndWeather = Map(d.TerrainAndWeather);
+                d.EnemyForces = Map(d.EnemyForces);
+                d.FriendlyForces = Map(d.FriendlyForces);
+                d.MissionLoreDesc = Map(d.MissionLoreDesc);
+                d.MissionWho = Map(d.MissionWho);
+                d.MissionWhat = Map(d.MissionWhat);
+                d.MissionWhen = Map(d.MissionWhen);
+                d.MissionWhere = Map(d.MissionWhere);
+                d.MissionWhy = Map(d.MissionWhy);
+                d.AdditionalTasksSummary = Map(d.AdditionalTasksSummary);
+                d.CommandersIntent = Map(d.CommandersIntent);
+                d.ConceptOfOperations = Map(d.ConceptOfOperations);
+                d.TasksToSubordinateUnits = Map(d.TasksToSubordinateUnits);
+                d.CoordinatingAndRoe = Map(d.CoordinatingAndRoe);
+                d.SuccessionOfCommand = Map(d.SuccessionOfCommand);
+                d.TargetCodeNames = Map(d.TargetCodeNames);
+                d.ChallengeAndPassword = Map(d.ChallengeAndPassword);
+                d.MedevacRules = Map(d.MedevacRules);
+                d.RespawnAndSupply = Map(d.RespawnAndSupply);
+                d.SquadGearChecklist = Map(d.SquadGearChecklist);
+                d.SpecialEquipment = Map(d.SpecialEquipment);
+                d.TravelAndParking = Map(d.TravelAndParking);
+                d.Annex2TasksAnalysis = Map(d.Annex2TasksAnalysis);
+                d.Annex3MapTitle = Map(d.Annex3MapTitle);
+                d.Annex3MapNotes = Map(d.Annex3MapNotes);
 
-                if (d.SquadRoster != null)
+                foreach (var r in d.SquadRoster ?? new List<OpordRosterRow>())
                 {
-                    foreach (var r in d.SquadRoster)
-                    {
-                        r.PrimaryRole = MapBilingualString(r.PrimaryRole, toEn);
-                        r.SecondaryRole = MapBilingualString(r.SecondaryRole, toEn);
-                        r.WeaponAndGear = MapBilingualString(r.WeaponAndGear, toEn);
-                    }
+                    r.PrimaryRole = Map(r.PrimaryRole);
+                    r.SecondaryRole = Map(r.SecondaryRole);
+                    r.WeaponAndGear = Map(r.WeaponAndGear);
                 }
 
-                if (d.CustomRolesAnnex != null)
+                foreach (var rd in d.CustomRolesAnnex ?? new List<OpordRoleDefinitionRow>())
                 {
-                    foreach (var rd in d.CustomRolesAnnex)
-                    {
-                        rd.RoleName = MapBilingualString(rd.RoleName, toEn);
-                        rd.Description = MapBilingualString(rd.Description, toEn);
-                        rd.DutyMode = MapBilingualString(rd.DutyMode, toEn);
-                    }
+                    rd.RoleName = Map(rd.RoleName);
+                    rd.Description = Map(rd.Description);
+                    rd.DutyMode = Map(rd.DutyMode);
+                }
+
+                string sentence = MissionSentence(d);
+                if (!string.Equals(sentence, d.MissionFullStatement, StringComparison.Ordinal))
+                {
+                    d.MissionFullStatement = sentence;
+                    changed = true;
                 }
             }
+            return changed;
         }
 
+        /// <summary>Rozkaz strony; nowy dostaje pierwszy dzień ze wzorami treści (oznaczanymi na ekranie jako „tekst przykładowy”).</summary>
         public static OpordParagraphModel GetOrCreateModel(string factionName)
         {
             string key = string.IsNullOrWhiteSpace(factionName) ? "BLUFOR" : factionName.Trim();
             if (!ModelsByFaction.TryGetValue(key, out var model))
             {
-                model = TryLoadSavedOpordFromDisk(key) ?? new OpordParagraphModel
+                model = new OpordParagraphModel
                 {
                     TargetFaction = key,
-                    MissionWho = "Drużyna " + key
+                    MissionWho = SideTeamName(key)
                 };
                 EnsureDefaultCollectionsInitialized(model);
                 ModelsByFaction[key] = model;
-            }
-            else
-            {
-                EnsureDefaultCollectionsInitialized(model);
+                OpordProjectStore.RefreshStamp(model);
             }
             return model;
         }
 
-        private static void EnsureDefaultCollectionsInitialized(OpordParagraphModel m)
+        internal static string SideTeamName(string factionName) =>
+            BuilderI18n.T("Drużyna ", "Squad ") + (string.IsNullOrWhiteSpace(factionName) ? "BLUFOR" : factionName.Trim());
+
+        internal static void EnsureDefaultCollectionsInitialized(OpordParagraphModel m)
         {
-            if (m.Days == null || m.Days.Count == 0)
+            if (m == null) return;
+            m.Days ??= new List<OpordDayPlanModel>();
+            if (m.Days.Count == 0)
             {
                 var firstDay = new OpordDayPlanModel
                 {
-                    DayTitle = "Dzień 1",
+                    DayTitle = BuilderI18n.T("Dzień 1", "Day 1"),
                     IncludeInExport = true,
-                    DateIso = string.IsNullOrWhiteSpace(m.OperationDateIso)
-                        ? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                        : m.OperationDateIso,
-                    MissionWho = string.IsNullOrWhiteSpace(m.MissionWho) ? ("Drużyna " + m.TargetFaction) : m.MissionWho,
-                    SarnegKeyWord10 = string.IsNullOrWhiteSpace(m.SarnegKeyWord10) ? SarnegDictionaryService.DrawRandomSarnegWord() : m.SarnegKeyWord10
+                    DateIso = OpordScreenSpec.TryIsoDate(m.OperationDateIso, out _)
+                        ? m.OperationDateIso
+                        : DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    MissionWho = SideTeamName(m.TargetFaction)
                 };
-                EnsureDayDefaultsInitialized(firstDay, m.TargetFaction);
-                m.Days = new List<OpordDayPlanModel> { firstDay };
+                ApplyNewDayDefaults(firstDay);
+                m.Days.Add(firstDay);
                 m.ActiveDayIndex = 0;
             }
-            else
-            {
-                foreach (var d in m.Days)
-                {
-                    EnsureDayDefaultsInitialized(d, m.TargetFaction);
-                }
-            }
+            foreach (var d in m.Days) EnsureDayShape(d);
+            m.ActiveDayIndex = Math.Clamp(m.ActiveDayIndex, 0, m.Days.Count - 1);
         }
 
-        public static void EnsureDayDefaultsInitialized(OpordDayPlanModel d, string factionName)
+        /// <summary>
+        /// Dzień z pliku: bez pustych referencji i z dawnymi znacznikami METOC („-”, „Brak pobranego raportu…”) jako puste pola.
+        /// Tabel nie uzupełnia — wcześniej usunięte wiersze składu i słów kodowych wracały przy każdym otwarciu rozkazu.
+        /// </summary>
+        internal static void EnsureDayShape(OpordDayPlanModel d)
         {
             if (d == null) return;
-
-            if (string.IsNullOrWhiteSpace(d.MissionWho))
-                d.MissionWho = "Drużyna " + (string.IsNullOrWhiteSpace(factionName) ? "BLUFOR" : factionName);
-
-            if (string.IsNullOrWhiteSpace(d.MissionFullStatement))
-                d.MissionFullStatement = Compose5WMissionTextForDay(d);
-
-            if (string.IsNullOrWhiteSpace(d.SarnegKeyWord10))
-                d.SarnegKeyWord10 = SarnegDictionaryService.DrawRandomSarnegWord();
-
-            if (d.SquadRoster == null || d.SquadRoster.Count == 0)
+            foreach (var prop in typeof(OpordDayPlanModel).GetProperties())
             {
-                d.SquadRoster = new List<OpordRosterRow>
-                {
-                    new OpordRosterRow { OperatorOrTeam = "ALFA-1", PrimaryRole = "Lider (Dowódca polowy)", SecondaryRole = "Adiutant", WeaponAndGear = "Karabinek szturmowy + ATAK" },
-                    new OpordRosterRow { OperatorOrTeam = "ALFA-2", PrimaryRole = "Navi (Nawigator)", SecondaryRole = "Czujka", WeaponAndGear = "Karabinek szturmowy + Garmin/ATAK" },
-                    new OpordRosterRow { OperatorOrTeam = "ALFA-3", PrimaryRole = "RTO (Radiooperator)", SecondaryRole = "Foto (Fotograf)", WeaponAndGear = "Karabinek szturmowy + Radio DualBand + LoRa" },
-                    new OpordRosterRow { OperatorOrTeam = "ALFA-4", PrimaryRole = "Med (Medyk)", SecondaryRole = "O-O (Organizator Obrony)", WeaponAndGear = "DMR / Wsparcie + Pakiet Medyczny" }
-                };
+                if (prop.PropertyType == typeof(string) && prop.CanWrite && prop.GetValue(d) == null) prop.SetValue(d, "");
+            }
+            d.SquadRoster ??= new List<OpordRosterRow>();
+            d.CustomRolesAnnex ??= new List<OpordRoleDefinitionRow>();
+            d.CodewordsTable ??= new List<OpordCodewordRow>();
+            d.CustomChannels ??= new List<OpordChannelRow>();
+
+            static bool IsPlaceholder(string value) => value.Trim() is "-" or "--";
+            if (d.MetocCondition.StartsWith("Brak pobranego raportu", StringComparison.OrdinalIgnoreCase) ||
+                d.MetocCondition.StartsWith("No METOC report", StringComparison.OrdinalIgnoreCase) ||
+                IsPlaceholder(d.MetocCondition))
+                d.MetocCondition = "";
+            if (IsPlaceholder(d.MetocTemperature)) d.MetocTemperature = "";
+            if (IsPlaceholder(d.MetocWind)) d.MetocWind = "";
+            if (IsPlaceholder(d.MetocHumidityPrecip)) d.MetocHumidityPrecip = "";
+            if (IsPlaceholder(d.MetocSunTimes)) d.MetocSunTimes = "";
+            if (IsPlaceholder(d.MetocMoonPhase)) d.MetocMoonPhase = "";
+
+            // Dawne współrzędne domyślne (Bielsko-Biała) w dniu bez pogody i bez miejscowości nie są rejonem gry.
+            if (string.IsNullOrWhiteSpace(d.LocationName) && d.MetocSunTimes.Length == 0 &&
+                d.LocationLat == "49.8494" && d.LocationLon == "18.8127")
+            {
+                d.LocationLat = "";
+                d.LocationLon = "";
             }
 
-            if (d.CustomRolesAnnex == null || d.CustomRolesAnnex.Count == 0)
-            {
-                d.CustomRolesAnnex = DefaultMilsimRolesCatalog.Select(r => new OpordRoleDefinitionRow
-                {
-                    RoleName = r.RoleName,
-                    DutyMode = r.Mode,
-                    Description = r.Description
-                }).ToList();
-            }
-
-            if (d.CodewordsTable == null || d.CodewordsTable.Count == 0)
-            {
-                d.CodewordsTable = new List<OpordCodewordRow>
-                {
-                    new OpordCodewordRow { CodeWord = "KONTAKT / WRÓG", CodeLetter = "K", CodeDigit = "1", DuressWord = "CZERWONY" },
-                    new OpordCodewordRow { CodeWord = "ODWRÓT / ZERWANIE", CodeLetter = "Z", CodeDigit = "2", DuressWord = "MGŁA" },
-                    new OpordCodewordRow { CodeWord = "ZBIÓRKA NA FOB", CodeLetter = "B", CodeDigit = "5", DuressWord = "BURZA" }
-                };
-            }
+            d.MissionFullStatement = MissionSentence(d);
         }
 
-        // Tworzy całkowicie niezależną instancję kolejnego dnia (z nowym słowem SARNEG i głęboką kopią tabel)
-        public static OpordDayPlanModel CreateIndependentNextDay(OpordDayPlanModel sourceDay, int nextDayNumber, string factionName)
+        /// <summary>Tabele i klucz nowego dnia: skład, role, słowa kodowe (wzory) i losowy klucz SARNEG.</summary>
+        internal static void ApplyNewDayDefaults(OpordDayPlanModel d)
         {
-            DateTime nextDate = DateTime.Today.AddDays(nextDayNumber - 1);
-            if (sourceDay != null && DateTime.TryParseExact(sourceDay.DateIso, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsed))
-            {
-                nextDate = parsed.AddDays(1);
-            }
-
-            string newSarneg = SarnegDictionaryService.DrawRandomSarnegWord(sourceDay?.SarnegKeyWord10);
-
-            var nextDay = new OpordDayPlanModel
-            {
-                DayTitle = BuilderI18n.T("Dzień " + nextDayNumber, "Day " + nextDayNumber),
-                IncludeInExport = true,
-                DateIso = nextDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                IsSecretClassification = sourceDay?.IsSecretClassification ?? false,
-                Classification = sourceDay?.Classification ?? "JAWNE / UNCLASSIFIED — MILSIM DRUŻYNOWY OPORD",
-                OperationNumber = sourceDay?.OperationNumber ?? ("OPORD 0" + nextDayNumber + "-2026"),
-                DtgIssued = DateTime.Now.ToString("ddHHmm'Z' MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant(),
-                IssuingHq = sourceDay?.IssuingHq ?? "TOC / SZTAB DRUŻYNY",
-                MapReferences = sourceDay?.MapReferences ?? "Mapa Taktyczna MGRS 1:5000 (W załączeniu .FTAK / .KMZ / .GPX)",
-                DaySpecificTasks = BuilderI18n.T(
-                    "• 08:30 — Odprawa sztabowa na Dzień " + nextDayNumber + "\n• 09:00 — Wyjście w rejon działań (Dzień " + nextDayNumber + ")\n• 14:00 — Realizacja zadań głównych Dnia " + nextDayNumber,
-                    "• 08:30 — HQ Briefing for Day " + nextDayNumber + "\n• 09:00 — Deploy to AO (Day " + nextDayNumber + ")\n• 14:00 — Primary tasks for Day " + nextDayNumber),
-                LocationName = sourceDay?.LocationName ?? "",
-                LocationLat = sourceDay?.LocationLat ?? "49.8494",
-                LocationLon = sourceDay?.LocationLon ?? "18.8127",
-                AreaOfInterestPoiDesc = sourceDay?.AreaOfInterestPoiDesc ?? "Punkty kluczowe (FOB, Respawn, OBJ ALPHA, LZ) zdefiniowane w załączonym pliku .KMZ (ATAK) oraz .GPX (Garmin/Suunto).",
-                TerrainAndWeather = BuilderI18n.T(
-                    "Analiza terenu i pogody dla Dnia " + nextDayNumber + " (kliknij przycisk METOC, aby pobrać prognozę na ten dzień).",
-                    "Terrain & weather analysis for Day " + nextDayNumber + " (click METOC button to fetch forecast for this day)."),
-                MetocCondition = BuilderI18n.T("Brak pobranego raportu dla Dnia " + nextDayNumber, "No METOC report fetched for Day " + nextDayNumber),
-                EnemyForces = sourceDay?.EnemyForces ?? "1. Skład, dyspozycja i siła: Patrole przeciwnika w sektorze.\n2. Kursy działań wroga (COA): Kontratak i zasadzki.",
-                FriendlyForces = sourceDay?.FriendlyForces ?? "1. Misja wyższego dowództwa (HQ): Kontrola sektora w Dniu " + nextDayNumber + ".",
-                MissionLoreDesc = sourceDay?.MissionLoreDesc ?? "",
-                MissionWho = sourceDay?.MissionWho ?? ("Drużyna " + factionName),
-                MissionWhat = BuilderI18n.T("zrealizuje zadania operacyjne wyznaczone na Dzień " + nextDayNumber, "will execute operational tasks assigned for Day " + nextDayNumber),
-                MissionWhen = BuilderI18n.T("w godzinach operacyjnych Dnia " + nextDayNumber, "during operational hours of Day " + nextDayNumber),
-                MissionWhere = sourceDay?.MissionWhere ?? "w wyznaczonym obszarze AO (siatka MGRS)",
-                MissionWhy = sourceDay?.MissionWhy ?? "w celu utrzymania inicjatywy taktycznej.",
-                AdditionalTasksSummary = BuilderI18n.T(
-                    "• Zadania dodatkowe wyznaczone na Dzień " + nextDayNumber + "...",
-                    "• Additional tasks assigned for Day " + nextDayNumber + "..."),
-                CommandersIntent = sourceDay?.CommandersIntent ?? "Skuteczna realizacja zadań Dnia " + nextDayNumber + " z zachowaniem pełnej łączności.",
-                ConceptOfOperations = sourceDay?.ConceptOfOperations ?? "Priorytety i styl działania na Dzień " + nextDayNumber + ".",
-                SuccessionOfCommand = sourceDay?.SuccessionOfCommand ?? "Dowódca (Lider)  ->  1. Zastępca (Navi / RTO)  ->  2. Zastępca (Dowódca sekcji)",
-                EnableSquadRosterTable = sourceDay?.EnableSquadRosterTable ?? true,
-                SquadRoster = sourceDay?.SquadRoster != null
-                    ? sourceDay.SquadRoster.Select(r => new OpordRosterRow
-                    {
-                        OperatorOrTeam = r.OperatorOrTeam,
-                        PrimaryRole = r.PrimaryRole,
-                        SecondaryRole = r.SecondaryRole,
-                        WeaponAndGear = r.WeaponAndGear
-                    }).ToList()
-                    : new List<OpordRosterRow>(),
-                PrimaryRadioFreq = sourceDay?.PrimaryRadioFreq ?? "446.00625 MHz (PMR CH 1)",
-                BackupRadioFreq = sourceDay?.BackupRadioFreq ?? "446.03125 MHz (PMR CH 3)",
-                HqRadioFreq = sourceDay?.HqRadioFreq ?? "446.09375 MHz (PMR CH 8)",
-                TargetCodeNames = BuilderI18n.T(
-                    "• Kryptonimy celów na Dzień " + nextDayNumber + ": OBJ ALPHA = 'ZAMEK-" + nextDayNumber + "' | FOB = 'BAZA-" + nextDayNumber + "'",
-                    "• Target Code Names for Day " + nextDayNumber + ": OBJ ALPHA = 'CASTLE-" + nextDayNumber + "' | FOB = 'BASE-" + nextDayNumber + "'"),
-                SarnegKeyWord10 = newSarneg,
-                ChallengeAndPassword = BuilderI18n.T(
-                    "a) Werbalne (Dzień " + nextDayNumber + " — Wywołanie - Odpowiedź - Potwierdzenie): WILK - KIEŁ - WATAHA\nb) Niewerbalne: 2 błyski czerwonym światłem - 1 błysk",
-                    "a) Verbal (Day " + nextDayNumber + " — Challenge - Reply - Confirm): WOLF - FANG - PACK\nb) Non-verbal: 2 red flashes - 1 flash"),
-                MedevacRules = sourceDay?.MedevacRules ?? "Pierwsze trafienie: opatrunek (2 min). Drugie trafienie: odejście na Respawn.",
-                RespawnAndSupply = sourceDay?.RespawnAndSupply ?? "Styl wyposażenia: Na 12h w terenie.",
-                SquadGearChecklist = sourceDay?.SquadGearChecklist ?? "SZPEJLISTA: Okulary ochronne, czerwona szmatka (dead-rag), latarka czerwona, radio PMR/VHF, telefon z Field TAK Hub & ATAK-CIV.",
-                SpecialEquipment = sourceDay?.SpecialEquipment ?? "Wyposażenie specjalne na Dzień " + nextDayNumber + ".",
-                TravelAndParking = sourceDay?.TravelAndParking ?? "1. Parking: Zgodnie z pinezką zbiórki w paczce .GPX / .KMZ.",
-                GameRulesLink = sourceDay?.GameRulesLink ?? "https://",
-                EnableRolesAnnex = sourceDay?.EnableRolesAnnex ?? false,
-                CustomRolesAnnex = sourceDay?.CustomRolesAnnex != null
-                    ? sourceDay.CustomRolesAnnex.Select(rd => new OpordRoleDefinitionRow
-                    {
-                        RoleName = rd.RoleName,
-                        Description = rd.Description,
-                        DutyMode = rd.DutyMode
-                    }).ToList()
-                    : new List<OpordRoleDefinitionRow>(),
-                Annex2TasksAnalysis = BuilderI18n.T(
-                    "ZAŁĄCZNIK 2 — OPRACOWANIE ZADAŃ (" + "DZIEŃ " + nextDayNumber + "):\n• Analiza priorytetów i podział zespołów na zadania w Dniu " + nextDayNumber + ".",
-                    "ANNEX 2 — TASKS BREAKDOWN (DAY " + nextDayNumber + "):\n• Priority analysis and team assignments for Day " + nextDayNumber + ".")
-            };
-
-            nextDay.MissionFullStatement = Compose5WMissionTextForDay(nextDay);
-            EnsureDayDefaultsInitialized(nextDay, factionName);
-            return nextDay;
+            d.SquadRoster = OpordSamples.DefaultRoster();
+            d.CustomRolesAnnex = DefaultRolesAnnex();
+            d.CodewordsTable = OpordSamples.DefaultCodewords();
+            d.SarnegKeyWord10 = SarnegDictionaryService.DrawRandomSarnegWord();
+            d.DtgIssued = DtgNow();
+            d.MissionFullStatement = MissionSentence(d);
         }
 
-        public static string Compose5WMissionTextForDay(OpordDayPlanModel d)
-        {
-            if (d == null) return "";
-            if (BuilderI18n.CurrentLang == "EN")
+        internal static List<OpordRoleDefinitionRow> DefaultRolesAnnex() =>
+            DefaultMilsimRolesCatalog.Select(r => new OpordRoleDefinitionRow
             {
-                return (d.MissionWho + " will " + d.MissionWhat + " " + d.MissionWhen + " at " + d.MissionWhere + " in order to " + d.MissionWhy).Trim();
-            }
-            return (d.MissionWho + " " + d.MissionWhat + " " + d.MissionWhen + " w rejonie " + d.MissionWhere + ", " + d.MissionWhy).Trim();
+                RoleName = r.RoleName,
+                DutyMode = r.Mode,
+                Description = r.Description
+            }).ToList();
+
+        internal static string DtgNow() =>
+            DateTime.Now.ToString("ddHHmm'Z' MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant();
+
+        /// <summary>Zadanie główne dnia z pól kto, co, kiedy, gdzie, po co (ekran, wydruk, Discord i telefon).</summary>
+        internal static string MissionSentence(OpordDayPlanModel d) =>
+            d == null ? "" : OpordScreenSpec.MissionSentence(d.MissionWho, d.MissionWhat, d.MissionWhen, d.MissionWhere, d.MissionWhy);
+
+        internal static OpordDayPlanModel CloneDay(OpordDayPlanModel d)
+        {
+            var copy = JsonSerializer.Deserialize<OpordDayPlanModel>(JsonSerializer.Serialize(d)) ?? new OpordDayPlanModel();
+            EnsureDayShape(copy);
+            return copy;
         }
 
-        public static string Compose5WMissionText(OpordParagraphModel m)
+        /// <summary>
+        /// „Nowy dzień”: kopia aktywnego dnia na dzień po ostatnim — te same teksty i tabele, nowy klucz SARNEG, bez pogody
+        /// poprzedniego dnia. Wcześniej „+” wpisywał w nowy dzień wzory „…na Dzień 2” zamiast treści, którą już wpisano.
+        /// </summary>
+        internal static OpordDayPlanModel CreateNextDay(OpordParagraphModel model, OpordDayPlanModel source)
         {
-            EnsureDefaultCollectionsInitialized(m);
-            var activeDay = m.Days[Math.Clamp(m.ActiveDayIndex, 0, m.Days.Count - 1)];
-            return Compose5WMissionTextForDay(activeDay);
+            var day = CloneDay(source ?? new OpordDayPlanModel());
+            int number = (model?.Days?.Count ?? 0) + 1;
+            day.DayTitle = BuilderI18n.T("Dzień " + number, "Day " + number);
+            // Dzień po ostatnim dniu rozkazu (bez dat w rozkazie — jutro).
+            DateTime? last = null;
+            foreach (var other in model?.Days ?? new List<OpordDayPlanModel>())
+                if (OpordScreenSpec.TryIsoDate(other.DateIso, out DateTime date) && (last == null || date > last)) last = date;
+            day.DateIso = (last ?? DateTime.Today).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            day.IncludeInExport = true;
+            day.SarnegKeyWord10 = SarnegDictionaryService.DrawRandomSarnegWord(source?.SarnegKeyWord10);
+            day.DtgIssued = DtgNow();
+            ClearMetoc(day);
+            return day;
         }
 
-        public static void SaveAllOpordsToDisk(Window win)
+        /// <summary>„Duplikuj dzień”: dokładna kopia z dopiskiem „(kopia)” w nazwie.</summary>
+        internal static OpordDayPlanModel DuplicateDay(OpordDayPlanModel source)
         {
-            try
-            {
-                string sourceDir = TacticalConfigPanel.GetPrimarySourceDirectory(win);
-                foreach (var kv in ModelsByFaction)
-                {
-                    string facSlug = TacticalConfigPanel.SanitizeFileName(kv.Key).ToLowerInvariant();
-                    string facDir = Path.Combine(sourceDir, "factions", facSlug);
-                    Directory.CreateDirectory(facDir);
-
-                    string json = JsonSerializer.Serialize(kv.Value, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(Path.Combine(facDir, "opord_" + facSlug + ".json"), json, Encoding.UTF8);
-
-                    string html = GeneratePrintableOpordHtml(win, kv.Key, kv.Value);
-                    File.WriteAllText(Path.Combine(facDir, "OPORD_" + facSlug.ToUpperInvariant() + ".html"), html, Encoding.UTF8);
-                }
-            }
-            catch { }
+            var day = CloneDay(source ?? new OpordDayPlanModel());
+            day.DayTitle = (source?.DayTitle ?? "").Trim() + BuilderI18n.T(" (kopia)", " (copy)");
+            return day;
         }
 
-        private static OpordParagraphModel TryLoadSavedOpordFromDisk(string factionName)
+        internal static void ClearMetoc(OpordDayPlanModel d)
         {
-            try
-            {
-                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldTakHub");
-                string facSlug = TacticalConfigPanel.SanitizeFileName(factionName).ToLowerInvariant();
-                string p = Path.Combine(appData, "opord_" + facSlug + ".json");
-                if (File.Exists(p))
-                {
-                    return JsonSerializer.Deserialize<OpordParagraphModel>(File.ReadAllText(p, Encoding.UTF8));
-                }
-            }
-            catch { }
-            return null;
-        }
-
-        private static void PersistModelToAppData(OpordParagraphModel m)
-        {
-            try
-            {
-                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldTakHub");
-                Directory.CreateDirectory(appData);
-                string facSlug = TacticalConfigPanel.SanitizeFileName(m.TargetFaction).ToLowerInvariant();
-                string p = Path.Combine(appData, "opord_" + facSlug + ".json");
-                File.WriteAllText(p, JsonSerializer.Serialize(m, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
-            }
-            catch { }
-        }
-
-        public static JsonObject TryGetFactionJsonObject(Window win, string factionName)
-        {
-            try
-            {
-                if (win != null)
-                {
-                    try { TacticalConfigPanel.SaveSessionStateAuto(win); } catch { }
-                }
-
-                var candidatePaths = new List<string>();
-                if (!string.IsNullOrWhiteSpace(TacticalConfigPanel.CurrentDraftProjectPath) && File.Exists(TacticalConfigPanel.CurrentDraftProjectPath))
-                {
-                    candidatePaths.Add(TacticalConfigPanel.CurrentDraftProjectPath);
-                }
-                if (!string.IsNullOrWhiteSpace(BuilderCoreSidebarAndProjectEngine.CurrentProjectFilePath) && File.Exists(BuilderCoreSidebarAndProjectEngine.CurrentProjectFilePath))
-                {
-                    candidatePaths.Add(BuilderCoreSidebarAndProjectEngine.CurrentProjectFilePath);
-                }
-
-                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldTakHub");
-                if (Directory.Exists(appData))
-                {
-                    var recentFiles = Directory.GetFiles(appData, "*.*", SearchOption.TopDirectoryOnly)
-                        .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".fthproj", StringComparison.OrdinalIgnoreCase))
-                        .Where(f => !Path.GetFileName(f).StartsWith("opord_", StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(File.GetLastWriteTimeUtc);
-                    candidatePaths.AddRange(recentFiles);
-                }
-
-                foreach (string path in candidatePaths.Distinct())
-                {
-                    try
-                    {
-                        string raw = File.ReadAllText(path, Encoding.UTF8);
-                        if (JsonNode.Parse(raw) is JsonObject root)
-                        {
-                            var fArr = (root["factions"] ?? root["Factions"]) as JsonArray;
-                            if (fArr != null && fArr.Count > 0)
-                            {
-                                foreach (var item in fArr.OfType<JsonObject>())
-                                {
-                                    string n = item["Name"]?.ToString() ?? item["name"]?.ToString() ?? "";
-                                    if (n.Equals(factionName, StringComparison.OrdinalIgnoreCase))
-                                        return item;
-                                }
-                                return fArr.OfType<JsonObject>().FirstOrDefault();
-                            }
-                        }
-                    }
-                    catch { }
-                }
-            }
-            catch { }
-            return null;
+            d.MetocCondition = "";
+            d.MetocTemperature = "";
+            d.MetocWind = "";
+            d.MetocHumidityPrecip = "";
+            d.MetocSunTimes = "";
+            d.MetocMoonPhase = "";
+            d.MetocSource = "";
+            d.MetocForDate = "";
+            d.TerrainAndWeather = OpordScreenSpec.WithoutMetocParagraph(d.TerrainAndWeather);
         }
 
         public static string EnsureOpordLanServerStarted(Window win)
@@ -1737,24 +1482,17 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>
-        /// Treść rozkazu OPORD dla serwerów LAN (:8766 i :8769), budowana w wątku interfejsu.
-        /// GeneratePrintableOpordHtml czyta kontrolki WPF (np. nazwę wydarzenia), a ModelsByFaction nie jest
-        /// bezpieczny wątkowo. Wywołane wprost z wątku serwera rzucało wyjątek, który pusty catch zamieniał
-        /// w zerwane połączenie – telefon po zeskanowaniu kodu nie dostawał rozkazu.
+        /// Treść rozkazu OPORD dla serwerów LAN (:8766 i :8769), budowana w wątku interfejsu: rozkaz do wysłania (OpordExport)
+        /// czyta strony z karty generatora paczek i obszar AO z mapy, a ModelsByFaction nie jest bezpieczny wątkowo.
         /// </summary>
         internal static (byte[] Body, string ContentType) BuildOpordLanPayloadOnUiThread(Window? win, string factionName, bool asJson)
         {
             (byte[] Body, string ContentType) Build()
             {
-                var model = GetOrCreateModel(factionName);
-                if (asJson)
-                {
-                    string json = JsonSerializer.Serialize(model, new JsonSerializerOptions { WriteIndented = true });
-                    return (Encoding.UTF8.GetBytes(json), "application/json; charset=utf-8");
-                }
-
-                string html = GeneratePrintableOpordHtml(win, factionName, model);
-                return (Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                var prepared = OpordExport.Prepare(win, factionName);
+                return asJson
+                    ? (Encoding.UTF8.GetBytes(OpordExport.Json(prepared)), "application/json; charset=utf-8")
+                    : (Encoding.UTF8.GetBytes(OpordExport.Html(factionName, prepared)), "text/html; charset=utf-8");
             }
 
             var dispatcher = Application.Current?.Dispatcher;
@@ -1763,6 +1501,7 @@ namespace FieldTakHub.Builder.Services
                 : dispatcher.Invoke<(byte[] Body, string ContentType)>(Build);
         }
 
+        /// <summary>Dni zaznaczone do rozkazu; bez zaznaczonych — dzień otwarty na ekranie (ten sam wybór w wydruku i paczce).</summary>
         public static List<OpordDayPlanModel> GetSelectedDaysForExport(OpordParagraphModel m)
         {
             EnsureDefaultCollectionsInitialized(m);
@@ -1773,259 +1512,15 @@ namespace FieldTakHub.Builder.Services
             }
             return selected;
         }
-
-        // Generuje kompletny wydruk A4 HTML, w którym każdy zaznaczony dzień ma własną Sytuację, Misję, Skład, SARNEG, Hasła i Logistykę!
-        public static string GeneratePrintableOpordHtml(Window win, string factionName, OpordParagraphModel m)
-        {
-            EnsureDefaultCollectionsInitialized(m);
-            var exportedDays = GetSelectedDaysForExport(m);
-
-            string eventName = win != null ? TacticalConfigPanel.GetEventNameFromWindow(win) : "OPERACJA";
-            var facJson = TryGetFactionJsonObject(win, factionName);
-            string colorHex = facJson?["ColorHex"]?.ToString() ?? "#2684FF";
-            string chName = facJson?["ChannelName"]?.ToString() ?? (factionName + "-MESH");
-            string region = facJson?["LoraRegion"]?.ToString() ?? "EU_868";
-            string preset = facJson?["LoraModemPreset"]?.ToString() ?? "SHORT_FAST";
-            string ots = facJson?["OtsHost"]?.ToString() ?? "Off-Grid Mesh";
-            string phone = facJson?["EmergencyPhone"]?.ToString() ?? "112";
-
-            string E(string s) => WebUtility.HtmlEncode(s ?? "").Replace("\n", "<br/>");
-
-            var html = new StringBuilder();
-            html.AppendLine("<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'/>");
-            html.AppendLine("<title>OPORD " + E(eventName) + " (" + E(factionName) + ")</title>");
-            html.AppendLine("<style>");
-            html.AppendLine("@page { size: A4 portrait; margin: 10mm; }");
-            html.AppendLine("body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; background: #fff; margin: 0; padding: 14px; font-size: 11.5px; line-height: 1.4; }");
-            html.AppendLine(".header-box { border: 2px solid #111; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }");
-            html.AppendLine(".faction-badge { background: " + colorHex + "; color: #fff; font-weight: bold; padding: 6px 14px; border-radius: 4px; font-size: 15px; }");
-            html.AppendLine("h1 { margin: 0 0 4px 0; font-size: 17px; text-transform: uppercase; }");
-            html.AppendLine("h2 { background: #102229; color: #fff; padding: 5px 10px; font-size: 12.5px; margin: 12px 0 6px 0; text-transform: uppercase; }");
-            html.AppendLine(".sub-p { margin: 4px 0 6px 8px; }");
-            html.AppendLine(".mission-box { border: 2px solid " + colorHex + "; background: #f0f7ff; padding: 8px 12px; font-weight: bold; font-size: 12.5px; margin: 6px 0; }");
-            html.AppendLine("table { width: 100%; border-collapse: collapse; margin-top: 5px; margin-bottom: 8px; font-size: 11px; }");
-            html.AppendLine("th, td { border: 1px solid #333; padding: 4px 6px; text-align: left; }");
-            html.AppendLine("th { background: #e6ecef; }");
-            html.AppendLine(".day-page-break { page-break-before: always; margin-top: 24px; border-top: 3px dashed #666; padding-top: 16px; }");
-            html.AppendLine(".no-print { margin-bottom: 12px; text-align: right; }");
-            html.AppendLine(".btn-print { background: #102229; color: #1FE0C5; border: 2px solid #1FE0C5; padding: 8px 16px; font-weight: bold; cursor: pointer; border-radius: 6px; }");
-            html.AppendLine("@media print { .no-print { display: none; } .day-page-break { border-top: none; margin-top: 0; padding-top: 0; } }");
-            html.AppendLine("</style></head><body>");
-            html.AppendLine("<div class='no-print'><button class='btn-print' onclick='window.print()'>" + BuilderI18n.T("🖨️ Drukuj OPORD / Zapisz jako PDF (A4)", "🖨️ Print OPORD / Save as PDF (A4)") + "</button></div>");
-
-            for (int dayIdx = 0; dayIdx < exportedDays.Count; dayIdx++)
-            {
-                var d = exportedDays[dayIdx];
-                EnsureDayDefaultsInitialized(d, factionName);
-
-                if (dayIdx > 0)
-                {
-                    html.AppendLine("<div class='day-page-break'></div>");
-                }
-
-                string classBannerBg = d.IsSecretClassification ? "#ffebee" : "#f4f6f8";
-                string classBannerBorder = d.IsSecretClassification ? "#d32f2f" : "#111";
-                string classBannerColor = d.IsSecretClassification ? "#b71c1c" : "#111";
-                string classStyle = "text-align:center;font-weight:bold;font-size:12px;letter-spacing:1.2px;border-top:2px solid " + classBannerBorder + ";border-bottom:2px solid " + classBannerBorder + ";color:" + classBannerColor + ";padding:4px;margin-bottom:10px;background:" + classBannerBg + ";";
-
-                var radioRowsHtml = new StringBuilder();
-                foreach (var chRow in V34CleanOpordCommsStore.GetEffectiveChannelsForFaction(factionName))
-                {
-                    radioRowsHtml.AppendLine(
-                        "<tr><td><b>" + E(chRow.RoleName) + "</b></td>" +
-                        "<td>" + E(chRow.BandType) + "</td>" +
-                        "<td><b>" + E(chRow.FreqMhz) + "</b></td>" +
-                        "<td>" + E(chRow.ToneOrCode) + "</td></tr>");
-                }
-
-                string sarnegClean = SarnegDictionaryService.NormalizePolishChars(d.SarnegKeyWord10 ?? "PRZEDMIOTY").Trim().PadRight(10, 'X').Substring(0, 10);
-                var sarnegLettersRow = new StringBuilder();
-                var sarnegDigitsRow = new StringBuilder();
-                for (int i = 0; i < 10; i++)
-                {
-                    sarnegLettersRow.Append("<th style='text-align:center;font-size:13px;'>").Append(sarnegClean[i]).Append("</th>");
-                    sarnegDigitsRow.Append("<td style='text-align:center;font-weight:bold;'>").Append(i).Append("</td>");
-                }
-
-                html.AppendLine("<div style='" + classStyle + "'>" + E(d.Classification) + " — " + E(d.DayTitle.ToUpperInvariant()) + " (" + E(d.DateIso) + ")</div>");
-                html.AppendLine("<div class='header-box'><div>");
-                html.AppendLine("<h1>OPORD " + E(eventName) + " — " + E(d.OperationNumber) + " [" + E(d.DayTitle) + " / " + E(d.DateIso) + "]</h1>");
-                html.AppendLine("<div><b>" + BuilderI18n.T("Sztab (HQ):", "Issuing HQ:") + "</b> " + E(d.IssuingHq) + " &nbsp;|&nbsp; <b>DTG:</b> " + E(d.DtgIssued) + "</div>");
-                html.AppendLine("<div><b>" + BuilderI18n.T("Rejon AO:", "AO Region:") + "</b> " + E(d.LocationName) + " (" + E(d.LocationLat) + "°N, " + E(d.LocationLon) + "°E) &nbsp;|&nbsp; <b>" + BuilderI18n.T("Mapy:", "Maps:") + "</b> " + E(d.MapReferences) + "</div>");
-                html.AppendLine("</div><div class='faction-badge'>" + E(factionName) + "<br/><span style='font-size:11px;'>" + E(d.DayTitle) + "</span></div></div>");
-
-                html.AppendLine("<table><thead><tr><th style='width:22%'>" + BuilderI18n.T("📅 Dzień i Data", "📅 Day & Date") + "</th><th style='width:38%'>" + BuilderI18n.T("Pogoda METOC / Słońce / Księżyc", "METOC Weather / Sun / Moon") + "</th><th>" + BuilderI18n.T("Harmonogram dnia", "Day Schedule") + "</th></tr></thead><tbody>");
-                html.AppendLine("<tr><td><b>" + E(d.DayTitle) + "</b><br/>" + E(d.DateIso) + "</td>" +
-                                "<td>" + E(d.MetocCondition) + "<br/>Temp: " + E(d.MetocTemperature) + "<br/>" + E(d.MetocSunTimes) + "<br/>" + E(d.MetocMoonPhase) + "</td>" +
-                                "<td>" + E(d.DaySpecificTasks) + "</td></tr>");
-                html.AppendLine("</tbody></table>");
-
-                html.AppendLine("<h2>" + BuilderI18n.T("1. SYTUACJA (" + d.DayTitle.ToUpperInvariant() + ")", "1. SITUATION (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("A. Obszar zainteresowania (Mapa, POI, KML/GPX):", "A. Area of Interest (Map, POI, KML/GPX):") + "</b><br/>" + E(d.AreaOfInterestPoiDesc) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("B. Obszar działań (Teren i Pogoda METOC):", "B. Area of Operations (Terrain & METOC):") + "</b><br/>" + E(d.TerrainAndWeather) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("C. Siły wroga (Skład, lokalizacje, COA):", "C. Enemy Forces (Composition, locations, COA):") + "</b><br/>" + E(d.EnemyForces) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("D. Siły przyjazne (Misja HQ i sąsiadów):", "D. Friendly Forces (HQ & adjacent units):") + "</b><br/>" + E(d.FriendlyForces) + "</div>");
-
-                html.AppendLine("<h2>" + BuilderI18n.T("II. MISJA (" + d.DayTitle.ToUpperInvariant() + ")", "II. MISSION (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("A. Opis fabularny:", "A. Story / Lore:") + "</b> " + E(d.MissionLoreDesc) + "</div>");
-                html.AppendLine("<div class='mission-box'>" + BuilderI18n.T("B. Główne zadanie (" + d.DayTitle + "): ", "B. Primary Mission (" + d.DayTitle + "): ") + E(string.IsNullOrWhiteSpace(d.MissionFullStatement) ? Compose5WMissionTextForDay(d) : d.MissionFullStatement) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("C. Dodatkowe zadania (" + d.DayTitle + "):", "C. Additional Tasks (" + d.DayTitle + "):") + "</b><br/>" + E(d.AdditionalTasksSummary) + "</div>");
-
-                html.AppendLine("<h2>" + BuilderI18n.T("III. WYKONANIE (" + d.DayTitle.ToUpperInvariant() + ")", "III. EXECUTION (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("A. Zamiar dowódcy:", "A. Commander's Intent:") + "</b><br/>" + E(d.CommandersIntent) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("B. Priorytety i styl działania:", "B. Priorities & Style of Action:") + "</b><br/>" + E(d.ConceptOfOperations) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("C. Łańcuch dowodzenia:", "C. Chain of Command:") + "</b> <b>" + E(d.SuccessionOfCommand) + "</b></div>");
-
-                if (d.EnableSquadRosterTable && d.SquadRoster.Count > 0)
-                {
-                    html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("D. Skład oddziału i podział ról (" + d.DayTitle + "):", "D. Squad Roster & Roles (" + d.DayTitle + "):") + "</b></div>");
-                    html.AppendLine("<table><thead><tr><th>" + BuilderI18n.T("Ksywa (Operator / Zespół)", "Callsign (Operator / Team)") + "</th><th>" + BuilderI18n.T("Rola 1", "Primary Role") + "</th><th>" + BuilderI18n.T("Rola 2 (opcjonalnie)", "Secondary Role") + "</th><th>" + BuilderI18n.T("Typ broni / Sprzęt", "Weapon / Equipment") + "</th></tr></thead><tbody>");
-                    foreach (var r in d.SquadRoster)
-                    {
-                        html.AppendLine("<tr><td><b>" + E(r.OperatorOrTeam) + "</b></td><td>" + E(r.PrimaryRole) + "</td><td>" + E(r.SecondaryRole) + "</td><td>" + E(r.WeaponAndGear) + "</td></tr>");
-                    }
-                    html.AppendLine("</tbody></table>");
-                }
-
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("E. Tabela łączności (" + d.DayTitle + ")", "E. Communications Table (" + d.DayTitle + ")") + " (LoRa Meshtastic: " + E(chName) + " [" + E(region) + "/" + E(preset) + "] | OTS: " + E(ots) + " | SOS ORGA: " + E(phone) + "):</b></div>");
-                html.AppendLine("<table><thead><tr><th>" + BuilderI18n.T("Rola / Kanał", "Role / Channel") + "</th><th>" + BuilderI18n.T("Pasmo", "Band") + "</th><th>" + BuilderI18n.T("Częstotliwość / Kanał", "Frequency / Channel") + "</th><th>" + BuilderI18n.T("Ton CTCSS / Kod DMR", "CTCSS Tone / DMR Code") + "</th></tr></thead><tbody>" + radioRowsHtml + "</tbody></table>");
-
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("F. Sygnały, słowa kodowe i rozpoznawcze (" + d.DayTitle + "):", "F. Signals, Codewords & Challenge (" + d.DayTitle + "):") + "</b><br/><b>" + BuilderI18n.T("1. Kryptonimy celów:", "1. Objective Code Names:") + "</b> " + E(d.TargetCodeNames) + "</div>");
-                html.AppendLine("<table><thead><tr><th colspan='10' style='text-align:center;'>" + BuilderI18n.T("2. Tabela krypto SARNEG (" + d.DayTitle + " — Słowo-klucz: ", "2. SARNEG Crypto Table (" + d.DayTitle + " — Keyword: ") + E(sarnegClean) + ")</th></tr><tr>" + sarnegLettersRow + "</tr></thead><tbody><tr>" + sarnegDigitsRow + "</tr></tbody></table>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("3. Hasła rozpoznawcze (" + d.DayTitle + " — werbalne i niewerbalne):", "3. Challenge & Password (" + d.DayTitle + " — verbal & non-verbal):") + "</b><br/>" + E(d.ChallengeAndPassword) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("G. Leczenie i zasady Respawn:", "G. Medical & Respawn Rules:") + "</b><br/>" + E(d.MedevacRules) + "</div>");
-
-                html.AppendLine("<h2>" + BuilderI18n.T("IV. LOGISTYKA (" + d.DayTitle.ToUpperInvariant() + ")", "IV. LOGISTICS (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("A. Styl wyposażenia:", "A. Loadout Style:") + "</b> " + E(d.RespawnAndSupply) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("B. Wyposażenie oddziału (SZPEJLISTA):", "B. Squad Equipment Checklist:") + "</b><br/>" + E(d.SquadGearChecklist) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("C. Wyposażenie specjalne:", "C. Special Equipment:") + "</b><br/>" + E(d.SpecialEquipment) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("D. Dojazd (Parking, odległość, transport):", "D. Travel & Parking:") + "</b><br/>" + E(d.TravelAndParking) + "</div>");
-                html.AppendLine("<div class='sub-p'><b>" + BuilderI18n.T("E. Regulamin gry:", "E. Game Rules:") + "</b> " + E(d.GameRulesLink) + "</div>");
-
-                if (d.EnableRolesAnnex && d.CustomRolesAnnex.Count > 0)
-                {
-                    html.AppendLine("<h2>" + BuilderI18n.T("ZAŁĄCZNIK 1. PODZIAŁ RÓL DRUŻYNOWYCH (" + d.DayTitle.ToUpperInvariant() + ")", "ANNEX 1. SQUAD ROLE DEFINITIONS (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                    html.AppendLine("<table><thead><tr><th style='width:22%'>" + BuilderI18n.T("Rola", "Role") + "</th><th>" + BuilderI18n.T("Opis obowiązków", "Duties Description") + "</th><th style='width:15%'>" + BuilderI18n.T("Zajęcie", "Duty Mode") + "</th></tr></thead><tbody>");
-                    foreach (var roleDef in d.CustomRolesAnnex)
-                    {
-                        html.AppendLine("<tr><td><b>" + E(roleDef.RoleName) + "</b></td><td>" + E(roleDef.Description) + "</td><td>" + E(roleDef.DutyMode) + "</td></tr>");
-                    }
-                    html.AppendLine("</tbody></table>");
-                }
-
-                html.AppendLine("<h2>" + BuilderI18n.T("ZAŁĄCZNIK 2. OPRACOWANIE ZADAŃ (" + d.DayTitle.ToUpperInvariant() + ")", "ANNEX 2. TASKS BREAKDOWN (" + d.DayTitle.ToUpperInvariant() + ")") + "</h2>");
-                html.AppendLine("<div class='sub-p'>" + E(d.Annex2TasksAnalysis) + "</div>");
-                string annex3Html = V34CleanAnnex3AndDiscordEngine.BuildAnnex3HtmlSection(win, factionName, d.DayTitle);
-                if (!string.IsNullOrWhiteSpace(annex3Html))
-                {
-                    html.AppendLine(annex3Html);
-                }
-                html.AppendLine("<div style='" + classStyle + "margin-top:12px;'>" + E(d.Classification) + " — " + E(d.DayTitle) + " — Field TAK Hub v3.3</div>");
-            }
-
-            html.AppendLine("</body></html>");
-            return html.ToString();
-        }
-
-        public static string GenerateDiscordMarkdownOpord(Window win, string factionName, OpordParagraphModel m)
-        {
-            EnsureDefaultCollectionsInitialized(m);
-            var exportedDays = GetSelectedDaysForExport(m);
-            string eventName = win != null ? TacticalConfigPanel.GetEventNameFromWindow(win) : "OPERACJA";
-            var sb = new StringBuilder();
-
-            for (int dayIdx = 0; dayIdx < exportedDays.Count; dayIdx++)
-            {
-                var d = exportedDays[dayIdx];
-                EnsureDayDefaultsInitialized(d, factionName);
-
-                if (dayIdx > 0)
-                {
-                    sb.AppendLine("\n========================================\n");
-                }
-
-                sb.AppendLine("# 📋 " + d.OperationNumber + " — " + eventName + " [" + factionName + " — " + d.DayTitle + " (" + d.DateIso + ")]");
-                sb.AppendLine("`" + d.Classification + "` | **DTG:** `" + d.DtgIssued + "` | **HQ:** `" + d.IssuingHq + "`");
-                sb.AppendLine("**Harmonogram dnia (" + d.DayTitle + "):**\n" + d.DaySpecificTasks);
-                sb.AppendLine("---");
-                sb.AppendLine("## 1️⃣ " + BuilderI18n.T("SYTUACJA (" + d.DayTitle + ")", "SITUATION (" + d.DayTitle + ")"));
-                sb.AppendLine("- **A. AOI / POI:** " + d.AreaOfInterestPoiDesc);
-                sb.AppendLine("- **B. Teren i METOC (" + d.DayTitle + "):**\n" + d.TerrainAndWeather);
-                sb.AppendLine("- **C. Siły wroga (COA):** " + d.EnemyForces);
-                sb.AppendLine("- **D. Siły przyjazne:** " + d.FriendlyForces);
-                sb.AppendLine();
-                sb.AppendLine("## 2️⃣ " + BuilderI18n.T("MISJA (" + d.DayTitle + ")", "MISSION (" + d.DayTitle + ")"));
-                sb.AppendLine("- **A. Opis fabularny:** " + d.MissionLoreDesc);
-                sb.AppendLine("> 🎯 **B. Główne zadanie (" + d.DayTitle + "):** **" + (string.IsNullOrWhiteSpace(d.MissionFullStatement) ? Compose5WMissionTextForDay(d) : d.MissionFullStatement) + "**");
-                sb.AppendLine("- **C. Dodatkowe zadania:**\n" + d.AdditionalTasksSummary);
-                sb.AppendLine();
-                sb.AppendLine("## 3️⃣ " + BuilderI18n.T("WYKONANIE (" + d.DayTitle + ")", "EXECUTION (" + d.DayTitle + ")"));
-                sb.AppendLine("- **A. Zamiar dowódcy:** " + d.CommandersIntent);
-                sb.AppendLine("- **B. Styl działania:** " + d.ConceptOfOperations);
-                sb.AppendLine("- **C. Łańcuch dowodzenia:** `" + d.SuccessionOfCommand + "`");
-                if (d.EnableSquadRosterTable && d.SquadRoster.Count > 0)
-                {
-                    sb.AppendLine("**D. Skład oddziału (" + d.DayTitle + "):**");
-                    sb.AppendLine("```text");
-                    foreach (var r in d.SquadRoster)
-                    {
-                        sb.AppendLine(string.Format("{0,-12} | {1,-24} | {2,-20} | {3}", r.OperatorOrTeam, r.PrimaryRole, r.SecondaryRole, r.WeaponAndGear));
-                    }
-                    sb.AppendLine("```");
-                }
-                sb.AppendLine("**E. Tabela łączności (" + d.DayTitle + "):**");
-                sb.AppendLine("```text");
-                sb.AppendLine("• Kanał główny:   " + d.PrimaryRadioFreq);
-                sb.AppendLine("• Kanał zapasowy: " + d.BackupRadioFreq);
-                sb.AppendLine("• Kanał HQ:       " + d.HqRadioFreq);
-                sb.AppendLine(BuildLiveSignalSummaryText(win, factionName));
-                sb.AppendLine("```");
-                sb.AppendLine("**F. Sygnały, SARNEG i Hasła (" + d.DayTitle + "):**");
-                sb.AppendLine("- **Kryptonimy celów:** " + d.TargetCodeNames);
-                sb.AppendLine("```text\n" + FormatSarnegMatrixPreview(d.SarnegKeyWord10) + "\n```");
-                sb.AppendLine("- **Hasła rozpoznawcze (" + d.DayTitle + "):**\n" + d.ChallengeAndPassword);
-                sb.AppendLine("- **G. MEDEVAC / Respawn:** " + d.MedevacRules);
-                sb.AppendLine();
-                sb.AppendLine("## 4️⃣ " + BuilderI18n.T("LOGISTYKA (" + d.DayTitle + ")", "LOGISTICS (" + d.DayTitle + ")"));
-                sb.AppendLine("- **A. Styl wyposażenia:** " + d.RespawnAndSupply);
-                sb.AppendLine("- **B. SZPEJLISTA:** " + d.SquadGearChecklist);
-                sb.AppendLine("- **C. Wyposażenie specjalne:** " + d.SpecialEquipment);
-                sb.AppendLine("- **D. Dojazd i parking:** " + d.TravelAndParking);
-                sb.AppendLine("- **E. Regulamin gry:** " + d.GameRulesLink);
-                if (d.EnableRolesAnnex && d.CustomRolesAnnex.Count > 0)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("## 📎 " + BuilderI18n.T("ZAŁĄCZNIK 1. PODZIAŁ RÓL DRUŻYNOWYCH (" + d.DayTitle + ")", "ANNEX 1. SQUAD ROLE DEFINITIONS (" + d.DayTitle + ")"));
-                    foreach (var rd in d.CustomRolesAnnex)
-                    {
-                        sb.AppendLine("- **" + rd.RoleName + "** (`" + rd.DutyMode + "`): " + rd.Description);
-                    }
-                }
-                sb.AppendLine();
-                sb.AppendLine("## 📎 " + BuilderI18n.T("ZAŁĄCZNIK 2. OPRACOWANIE ZADAŃ (" + d.DayTitle + ")", "ANNEX 2. TASKS BREAKDOWN (" + d.DayTitle + ")"));
-                sb.AppendLine(d.Annex2TasksAnalysis);
-                string annex3Md = V34CleanAnnex3AndDiscordEngine.BuildAnnex3DiscordMarkdown(factionName, d.DayTitle);
-                if (!string.IsNullOrWhiteSpace(annex3Md))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine(annex3Md);
-                }
-            }
-
-            return sb.ToString();
-        }
     }
-
 
 
 // [START_V34_CLEAN_OPORD_DATA_ENGINE]
     public static class V34CleanOpordDataEngine
     {
-        private static bool _isRefreshingOpord;
-
         /// <summary>
-        /// Wywoływane automatycznie w chwili kliknięcia zakładki Generator OPORD na pasku bocznym.
-        /// Pobiera aktualną listę stron oraz wszystkie kanały głosowe i parametry Meshtastic z Generatora Stron.
+        /// Po przejściu do modułu OPORD ekran odczytuje na nowo strony, ich kanały i obszar AO z mapy. Dawniej w tym miejscu
+        /// Builder dopisywał po cichu kanały i współrzędne tylko do aktywnego dnia aktywnej strony.
         /// </summary>
         public static void OnSwitchedToOpordTab(Window win, string modeKey)
         {
@@ -2033,42 +1528,7 @@ namespace FieldTakHub.Builder.Services
                 return;
 
             var w = win ?? Application.Current?.MainWindow;
-            if (w == null || _isRefreshingOpord) return;
-
-            w.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    _isRefreshingOpord = true;
-                    SyncFactionsAndMapToOpordModel(w);
-                    OpordBuilderManager.RebuildActiveOpordViewAction?.Invoke();
-                }
-                catch { }
-                finally
-                {
-                    _isRefreshingOpord = false;
-                }
-            }), System.Windows.Threading.DispatcherPriority.Loaded);
-        }
-
-        internal static OpordParagraphModel GetLiveOpordModel()
-        {
-            try
-            {
-                string activeFac = OpordBuilderManager.ActiveOpordFactionName;
-                if (string.IsNullOrWhiteSpace(activeFac) || IsGarbageFactionName(activeFac))
-                {
-                    var factions = TacticalConfigPanel.GetInternalFactionsList();
-                    activeFac = (factions != null && factions.Count > 0 && !string.IsNullOrWhiteSpace(factions[0].Name))
-                        ? factions[0].Name
-                        : "BLUFOR";
-                }
-                return OpordBuilderManager.GetOrCreateModel(activeFac);
-            }
-            catch
-            {
-                return null;
-            }
+            w?.Dispatcher.BeginInvoke(new Action(OpordView.Refresh), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         public static bool IsGarbageFactionName(string name)
@@ -2097,142 +1557,6 @@ namespace FieldTakHub.Builder.Services
                 names.Add("STRONA-2");
             }
             return names;
-        }
-
-        public static void SyncFactionsAndMapToOpordModel(Window win)
-        {
-            try
-            {
-                var w = win ?? Application.Current?.MainWindow;
-                var model = GetLiveOpordModel();
-                if (model == null || model.Days == null || model.Days.Count == 0) return;
-
-                int activeIdx = Math.Clamp(model.ActiveDayIndex, 0, model.Days.Count - 1);
-                var activeDay = model.Days[activeIdx];
-
-                var factions = V34CleanFtakAndFactionEngine.RefreshCachedFactions(w, null);
-                V34CleanMapStudioBridge.SyncMapStudioState(w);
-
-                if (IsGarbageFactionName(model.TargetFaction))
-                {
-                    model.TargetFaction = factions.Count > 0 ? factions[0].FactionName : "ORGA";
-                }
-
-                if (factions.Count > 0)
-                {
-                    var matched = factions.FirstOrDefault(f =>
-                        string.Equals(f.FactionName, model.TargetFaction, StringComparison.OrdinalIgnoreCase))
-                        ?? factions[0];
-
-                    model.TargetFaction = matched.FactionName;
-
-                    if (matched.VoiceRows.Count > 0)
-                    {
-                        var r0 = matched.VoiceRows[0];
-                        activeDay.PrimaryChannel = r0.Role + ": " + r0.Freq + " [" + r0.Band + "] (" + r0.Tone + ")";
-                        if (matched.VoiceRows.Count > 1)
-                        {
-                            var r1 = matched.VoiceRows[1];
-                            activeDay.AlternateChannel = r1.Role + ": " + r1.Freq + " [" + r1.Band + "] (" + r1.Tone + ")";
-                        }
-                        if (matched.VoiceRows.Count > 2)
-                        {
-                            var r2 = matched.VoiceRows[2];
-                            activeDay.HqChannel = r2.Role + ": " + r2.Freq + " [" + r2.Band + "] (" + r2.Tone + ")";
-                        }
-                    }
-
-                    StringBuilder sb = new StringBuilder();
-                    sb.AppendLine("📡 [ZACIĄGNIĘTE Z GENERATORA STRON KANAŁY RADIOWE I MESHTASTIC DLA: " + matched.FactionName + "]");
-                    sb.AppendLine("• Meshtastic LoRa: Kanał '" + matched.ChannelName + "' | Region: " + matched.Region + " | Preset: " + matched.ModemPreset + " | Szyfrowanie: AES-256 PSK");
-                    sb.AppendLine("• Serwer ATAK (OpenTAKServer): " + (string.IsNullOrWhiteSpace(matched.OtsHost) ? "Tryb lokalny / Off-Grid Mesh" : matched.OtsHost));
-                    sb.AppendLine("• Telefon alarmowy ORGA / MEDEVAC (SOS MGRS): " + (string.IsNullOrWhiteSpace(matched.EmergencyPhone) ? "Brak / 112" : matched.EmergencyPhone));
-                    sb.AppendLine("• Wszystkie kanały głosowe zdefiniowane w Generatorze Stron:");
-                    foreach (var vr in matched.VoiceRows)
-                    {
-                        sb.AppendLine("   - " + vr.Role + " [" + vr.Band + "]: " + vr.Freq + " (" + vr.Tone + ")");
-                    }
-
-                    string summary = sb.ToString().TrimEnd();
-                    activeDay.SyncedCommsMatrixSummary = summary;
-
-                    foreach (var prop in activeDay.GetType().GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
-                    {
-                        if (prop.PropertyType == typeof(string) && prop.CanWrite && prop.Name.Contains("Synced", StringComparison.OrdinalIgnoreCase))
-                        {
-                            prop.SetValue(activeDay, summary, null);
-                        }
-                    }
-                }
-
-                // Współrzędne w OPORD zgodne z systemem wybranym w Generatorze Map 1:1 (np. MGRS)
-                if (V34CleanMapStudioBridge.HasExplicitAoMarked)
-                {
-                    double cLat = V34CleanMapStudioBridge.AoCenterLat;
-                    double cLon = V34CleanMapStudioBridge.AoCenterLon;
-                    activeDay.LocationLat = cLat.ToString("F4", CultureInfo.InvariantCulture);
-                    activeDay.LocationLon = cLon.ToString("F4", CultureInfo.InvariantCulture);
-
-                    string coordFormatted = V34CleanMapStudioBridge.FormatByActiveMapSystem(cLat, cLon);
-                    string sysName = V34CleanMapStudioBridge.ActiveCoordinateSystem;
-
-                    if (string.IsNullOrWhiteSpace(activeDay.AreaOfInterestPoiDesc) ||
-                        activeDay.AreaOfInterestPoiDesc.Contains("Układ współrzędnych mapy:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        activeDay.AreaOfInterestPoiDesc = "Układ współrzędnych mapy: " + sysName + " | Środek AO: " + coordFormatted;
-                    }
-                }
-                else if (string.IsNullOrWhiteSpace(activeDay.LocationName))
-                {
-                    activeDay.LocationLat = "";
-                    activeDay.LocationLon = "";
-                }
-            }
-            catch { }
-        }
-
-        /// <summary>
-        /// Walidacja METOC: Gdy pole Miejscowość jest puste i w Generatorze Map nie zaznaczono wielokąta AO,
-        /// blokuje pobieranie pogody dla domyślnego arkusza mapy i wyświetla komunikat:
-        /// "Zaznacz obszar AO w Generatorze Map 1:1 lub wpisz miejscowość".
-        /// </summary>
-        public static bool ValidateAndPrepareMetocBeforeFetch(Window win)
-        {
-            var w = win ?? Application.Current?.MainWindow;
-            V34CleanMapStudioBridge.SyncMapStudioState(w);
-
-            var model = GetLiveOpordModel();
-            if (model == null || model.Days == null || model.Days.Count == 0) return true;
-
-            int activeIdx = Math.Clamp(model.ActiveDayIndex, 0, model.Days.Count - 1);
-            var activeDay = model.Days[activeIdx];
-
-            string locTyped = (activeDay.LocationName ?? "").Trim();
-            bool hasAo = V34CleanMapStudioBridge.HasExplicitAoMarked;
-
-            if (string.IsNullOrWhiteSpace(locTyped) && !hasAo)
-            {
-                activeDay.LocationLat = "";
-                activeDay.LocationLon = "";
-                MessageBox.Show(
-                    "Zaznacz obszar AO w Generatorze Map 1:1 lub wpisz miejscowość",
-                    "METOC — Wymagany obszar AO lub miejscowość",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return false;
-            }
-
-            if (string.IsNullOrWhiteSpace(locTyped) && hasAo)
-            {
-                double lat = V34CleanMapStudioBridge.AoCenterLat;
-                double lon = V34CleanMapStudioBridge.AoCenterLon;
-                activeDay.LocationLat = lat.ToString("F4", CultureInfo.InvariantCulture);
-                activeDay.LocationLon = lon.ToString("F4", CultureInfo.InvariantCulture);
-                string coordStr = V34CleanMapStudioBridge.FormatByActiveMapSystem(lat, lon);
-                activeDay.LocationName = "Obszar AO (" + V34CleanMapStudioBridge.ActiveCoordinateSystem + ": " + coordStr + ")";
-            }
-
-            return true;
         }
     }
     // [END_V34_CLEAN_OPORD_DATA_ENGINE]

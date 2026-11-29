@@ -249,7 +249,9 @@ namespace FieldTakHub.Builder.Services
                     ["newObjectShowLabelDefault"] = true,
                     ["dotMarkerSizePx"] = 14,
                     ["natoMarkerScale"] = 1.0
-                }
+                },
+                // Nowy projekt bez rozkazów OPORD — rozkazy stron powstają od nowa (etap 1 modułu OPORD).
+                [OpordProjectStore.JsonKey] = OpordProjectStore.EmptyProjectJson()
             };
 
             string jsonText = zeroJson.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
@@ -397,8 +399,8 @@ namespace FieldTakHub.Builder.Services
             //    mogą to być ręcznie dodane mapy offline, a usunięcie byłoby nieodwracalne.
             ArchiveSourceMapsFolder(win);
 
-            // 3. Zresetuj całkowicie Generator OPORD (pamięć, pliki opord_*.json oraz widok UI)
-            OpordBuilderManager.ResetAllOpordsToZeroState(win);
+            // 3. Generator OPORD bez rozkazów poprzedniego projektu (i bez dawnych kopii rozkazu w source\factions)
+            OpordProjectStore.Reset(win);
 
             // 4. Przeładuj stan zerowy we wszystkich modułach (w tym wywołaj natywny loader z zeroPath, aby wyczyścić obiekty na Mapie 1:1)
             ReloadProjectAndMapStateEverywhere(win, zeroPath);
@@ -546,7 +548,7 @@ namespace FieldTakHub.Builder.Services
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || IsInternalDraftPath(path))
                 return SaveProjectInteractiveWithResult(win);
 
-            try { OpordBuilderManager.SaveAllOpordsToDisk(win); } catch { }
+            // Rozkazy OPORD są w pliku projektu (BuildFullWorkspaceStateJson) — bez osobnych kopii w source\factions.
             if (!TacticalConfigPanel.SaveDraftProjectToFile(win, path))
             {
                 MessageBox.Show(win,
@@ -680,7 +682,6 @@ namespace FieldTakHub.Builder.Services
         public static bool SaveProjectInteractiveWithResult(Window win)
         {
             try { TacticalConfigPanel.SaveSessionStateAuto(win); } catch { }
-            try { OpordBuilderManager.SaveAllOpordsToDisk(win); } catch { }
 
             CaptureAndCollapseTopMenuBar(GetAllVisualDescendants(win).ToList());
 

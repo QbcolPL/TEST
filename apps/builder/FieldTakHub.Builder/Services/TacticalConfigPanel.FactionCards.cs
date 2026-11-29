@@ -68,6 +68,26 @@ namespace FieldTakHub.Builder.Services
             UpdateFactionFileCounts(_lastSourceFiles);
         }
 
+        /// <summary>
+        /// Odnośnik „Zmień w karcie strony …” z rozkazu OPORD: generator paczek z rozwiniętą kartą tej strony.
+        /// </summary>
+        internal static void FocusFactionCard(Window win, string sideName)
+        {
+            if (win == null) return;
+            string wanted = (sideName ?? "").Trim();
+            int index = _factions.FindIndex(f => string.Equals((f?.Name ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase));
+            BuilderCoreSidebarAndProjectEngine.SwitchActiveModule(win, BuilderActiveModule.PackageGenerator);
+            if (index < 0) return;
+            _expandedFactionIndex = index;
+            RebuildWrappedFactionPanels(win);
+            var side = _factions[index];
+            win.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var card = _factionCardSides.FirstOrDefault(kv => ReferenceEquals(kv.Value, side)).Key;
+                card?.BringIntoView();
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
         /// <summary>Strona karty (zwiniętej albo rozwiniętej) albo null, gdy to nie karta strony.</summary>
         internal static FactionProfileModel? FactionOfCard(Border? card) =>
             card != null && _factionCardSides.TryGetValue(card, out var side) ? side : null;
@@ -210,7 +230,10 @@ namespace FieldTakHub.Builder.Services
             // ── Nazwa strony i kolor ──
             var nameBox = CardTextBox(fac.Name, v =>
             {
+                string before = fac.Name;
                 fac.Name = string.IsNullOrWhiteSpace(v) ? "STRONA" : v.Trim();
+                // Rozkaz OPORD idzie za stroną (wcześniej po zmianie nazwy strona dostawała nowy, pusty rozkaz).
+                OpordProjectStore.RenameSide(fac, before);
                 title.Text = fac.Name;
                 SyncActiveFactionToDefaultModel();
             });

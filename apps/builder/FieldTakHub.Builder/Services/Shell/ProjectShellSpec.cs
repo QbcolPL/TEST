@@ -60,6 +60,15 @@ internal static class ProjectSignature
             }
         }
 
+        // Rozkazy OPORD: obrazy map są w projekcie pod skrótem treści, który i tak jest w dniu (Annex3MapImageId) —
+        // podpis nie liczy ich za każdym razem od nowa. Dzień otwarty na ekranie to nie zmiana projektu.
+        if (copy[OpordProjectStore.JsonKey] is JsonObject opord)
+        {
+            opord.Remove("images");
+            if (opord["sides"] is JsonArray sides)
+                foreach (var side in sides.OfType<JsonObject>()) side.Remove("ActiveDayIndex");
+        }
+
         string text = copy.ToJsonString() + "\n#selectedFactions\n" + selectedFactions;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }

@@ -520,6 +520,8 @@ namespace FieldTakHub.Builder.Services
             {
                 try { root["mapState"] = JsonNode.Parse(_pendingMapStateJson.ToJsonString()); } catch { }
             }
+            // Rozkazy OPORD wszystkich stron (etap 1 modułu OPORD) — w pliku projektu i w autozapisie sesji.
+            try { root[OpordProjectStore.JsonKey] = OpordProjectStore.ToProjectJson(); } catch { }
             return root;
         }
 
@@ -574,6 +576,9 @@ namespace FieldTakHub.Builder.Services
                         MapStateImportConsumer.Invoke(_pendingMapStateJson);
                     }
                 }
+
+                // Po stronach: rozkaz należy do strony z tą nazwą. Projekt sprzed etapu 1 modułu OPORD nie ma tego pola.
+                try { OpordProjectStore.ReadFrom(root); } catch { }
             }
             catch { }
             finally

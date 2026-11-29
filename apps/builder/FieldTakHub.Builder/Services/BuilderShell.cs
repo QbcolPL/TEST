@@ -37,6 +37,9 @@ namespace FieldTakHub.Builder.Services
         /// <summary>Stan projektu różni się od zapisanego w pliku (albo od stanu zaraz po otwarciu lub założeniu projektu).</summary>
         public static bool HasUnsavedChanges => _unsaved;
 
+        /// <summary>Znacznik zapisu projektu się zmienił (zapis, zmiana, inny projekt, język) — np. znaczek w nagłówku ekranu OPORD.</summary>
+        internal static event Action? IndicatorsChanged;
+
         internal static bool IsEnglish => string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
 
         public static void Attach(Window win)
@@ -225,6 +228,7 @@ namespace FieldTakHub.Builder.Services
                     win.Title = ProjectTitleText.WindowTitle(
                         BuilderCoreSidebarAndProjectEngine.CurrentProjectFilePath, _unsaved, _baseTitle, IsEnglish);
                 }
+                IndicatorsChanged?.Invoke();
             }
             catch { }
         }

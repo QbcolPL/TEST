@@ -20,6 +20,11 @@ Generator paczek `.ftak` (moduł 1):
 6. [Etap 6](BUILDER_GENERATOR_PACZEK_ETAP6.md) — przeciąganie plików: Builder sam rozkłada je do folderów `source\`,
    a pliki upuszczone na kartę strony trafiają tylko do jej paczki.
 
+Generator OPORD:
+
+1. [Etap 1](BUILDER_OPORD_ETAP1.md) — rozkazy w pliku projektu `.fthproj`, nowy ekran z dniami i spisem rozkazu,
+   teksty przykładowe i rozkaz do wysłania bez ukrytych wzorów.
+
 Generator map:
 
 - [Etap 1](BUILDER_GENERATOR_MAP_ETAP1.md) — praca na mapie.

@@ -93,13 +93,12 @@ namespace FieldTakHub.Builder.Services
                 // Upewnij się, że wspólny folder source/ ma strukturę (apk, plugins, datapackage, maps, certs, factions)
                 BuilderCoreSidebarAndProjectEngine.EnsureUnifiedSourceDirectoryStructure(win);
 
-                // Rozkaz OPORD każdej strony powstaje przed zapisem na dysk: plik rozkazu nowej strony w source\factions\
-                // jest od razu w paczce i w jej skrócie wejścia, a nie dopiero po następnym zapisie projektu.
+                // Rozkaz OPORD każdej strony (etap 1 modułu OPORD): jest w pliku projektu, a do paczki trafia z ekranu.
+                // Dawne kopie rozkazu w source\factions\<strona>\ (sprzed etapu 1) dawałyby w paczce drugi, nieaktualny rozkaz.
                 foreach (var side in TacticalConfigPanel.GetConfiguredFactions())
                     OpordBuilderManager.GetOrCreateModel(side.Name);
-
-                // Zapisz aktualny stan wszystkich rozkazów OPORD do folderów frakcji
-                OpordBuilderManager.SaveAllOpordsToDisk(win);
+                OpordProjectStore.RefreshStamps();
+                OpordProjectStore.RemoveLegacySourceCopies(win);
 
                 // Paczki powstają z tego, co jest na ekranie (ten sam stan, który zapisuje autozapis),
                 // a nie z pliku projektu na dysku — patrz WorkspaceSnapshotSpec.
@@ -142,6 +141,16 @@ namespace FieldTakHub.Builder.Services
                 // że paczka jest nieaktualna. Ustawienia z ekranu (wątek UI), pliki z folderu source — w tle, raz dla wszystkich stron.
                 var settingsTexts = TacticalConfigPanel.PackageSettingsTexts(win);
 
+                // Rozkaz do paczki (opord.json, opord.html, skrót w config.json) powstaje w wątku interfejsu: czyta strony, mapę
+                // i nazwę wydarzenia z okna. Wcześniej wydruk rozkazu powstawał dopiero w wątku budowania.
+                var opordExports = new Dictionary<string, (OpordParagraphModel Model, string Html, string Json)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var fac in targetFactions)
+                {
+                    if (opordExports.ContainsKey(fac.Name)) continue;
+                    var prepared = OpordExport.Prepare(win, fac.Name);
+                    opordExports[fac.Name] = (prepared, OpordExport.Html(fac.Name, prepared), OpordExport.Json(prepared));
+                }
+
                 await Task.Run(() =>
                 {
                     // Klucz organizatora do podpisu paczek (etap 4). Bez klucza paczki powstają jak dawniej — bez podpisu.
@@ -167,9 +176,7 @@ namespace FieldTakHub.Builder.Services
                         string ftakPath = Path.Combine(factionOutDir, safeEv + "_" + safeFac + ".ftak");
 
                         // Zapisz w tym samym folderze wyjściowym strony również samodzielny rozkaz OPORD (HTML + JSON)
-                        var opordModel = OpordBuilderManager.GetOrCreateModel(fac.Name);
-                        string opordHtml = OpordBuilderManager.GeneratePrintableOpordHtml(win, fac.Name, opordModel);
-                        string opordJson = JsonSerializer.Serialize(opordModel, new JsonSerializerOptions { WriteIndented = true });
+                        var (opordModel, opordHtml, opordJson) = opordExports[fac.Name];
                         File.WriteAllText(Path.Combine(factionOutDir, "OPORD_" + safeFac + ".html"), opordHtml, Encoding.UTF8);
                         File.WriteAllText(Path.Combine(factionOutDir, "opord_" + safeFac.ToLowerInvariant() + ".json"), opordJson, Encoding.UTF8);
 
@@ -473,24 +480,8 @@ namespace FieldTakHub.Builder.Services
                 });
             }
 
-            var opordSummaryNode = new JsonObject
-            {
-                ["operationNumber"] = opordModel.OperationNumber,
-                ["operationDate"] = opordModel.OperationDateIso,
-                ["locationName"] = opordModel.LocationName,
-                ["locationLat"] = opordModel.LocationLat,
-                ["locationLon"] = opordModel.LocationLon,
-                ["missionStatement"] = string.IsNullOrWhiteSpace(opordModel.MissionFullStatement)
-                    ? OpordBuilderManager.Compose5WMissionText(opordModel)
-                    : opordModel.MissionFullStatement,
-                ["weatherCondition"] = opordModel.MetocCondition,
-                ["temperature"] = opordModel.MetocTemperature,
-                ["wind"] = opordModel.MetocWind,
-                ["sunTimes"] = opordModel.MetocSunTimes,
-                ["moonPhase"] = opordModel.MetocMoonPhase,
-                ["sarnegKey"] = opordModel.SarnegKeyWord10,
-                ["challengePassword"] = opordModel.ChallengeAndPassword
-            };
+            // Skrót rozkazu z pierwszego dnia w rozkazie (wcześniej z dawnych pól ogólnych, nieaktualnych od czasu dni).
+            var opordSummaryNode = OpordExport.Summary(opordModel);
 
             JsonObject MakeFactionNode() => new JsonObject
             {
@@ -1033,6 +1024,8 @@ namespace FieldTakHub.Builder.Services
         private static void InjectOpordTabAndLanguageToggle(Window win, List<DependencyObject> allElements)
         {
             var opordOverlay = OpordBuilderManager.CreateOrGetOpordOverlayView(win);
+            // Ekran OPORD ma już miejsce w oknie (pasek boczny przenosi go do obszaru modułów) — drugi rodzic rzuciłby wyjątek.
+            if (opordOverlay.Parent != null || VisualTreeHelper.GetParent(opordOverlay) != null) return;
 
             FrameworkElement mapOverlay = allElements
                 .OfType<FrameworkElement>()
@@ -1059,27 +1052,6 @@ namespace FieldTakHub.Builder.Services
                 }
                 Panel.SetZIndex(opordOverlay, 10); Grid.SetColumn(opordOverlay, 1);
                 rootGrid.Children.Add(opordOverlay);
-            }
-        }
-
-        public static void ShowOpordView(Window win, bool showOpord)
-        {
-            var opordOverlay = OpordBuilderManager.CreateOrGetOpordOverlayView(win);
-            if (showOpord)
-            {
-                foreach (var fe in GetAllVisualDescendants(win).OfType<FrameworkElement>())
-                {
-                    if (string.Equals(fe.Tag?.ToString(), "INJECTED_MAP_OVERLAY", StringComparison.Ordinal) ||
-                        string.Equals(fe.Tag?.ToString(), "INJECTED_USB_OVERLAY", StringComparison.Ordinal))
-                    {
-                        fe.Visibility = Visibility.Collapsed;
-                    }
-                }
-                opordOverlay.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                opordOverlay.Visibility = Visibility.Collapsed;
             }
         }
 

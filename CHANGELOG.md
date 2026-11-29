@@ -1,5 +1,24 @@
 # Zmiany
 
+## Builder — generator OPORD, etap 1: rozkaz w pliku projektu i nowy ekran
+
+- Rozkazy wszystkich stron zapisują się w pliku projektu `.fthproj` (Ctrl+S) i w autozapisie, razem z obrazami map
+  Załącznika 3. Otwarcie innego projektu przynosi jego rozkazy, nowy projekt zaczyna bez nich, a zmiana nazwy strony
+  przenosi jej rozkaz. Projekt zapisany starszym Builderem dostaje dawne rozkazy z `%LOCALAPPDATA%\FieldTakHub`
+  (te pliki zostają, ale Builder już do nich nie zapisuje) — Ctrl+S zapisuje je w pliku projektu.
+- Nowy ekran: strona konfliktu i znacznik zapisu, pasek dni (✓ — dzień w rozkazie, „+ Nowy dzień” jako kopia
+  otwartego dnia, „⋯” — nazwa, duplikat, usunięcie), spis rozkazu z liczbą tekstów przykładowych i jedna sekcja naraz.
+  „Wyczyść teksty przykładowe” usuwa wzory treści, tekst organizatora zostaje.
+- Pogoda i światło w czterech kafelkach, rejon z miejscowości albo z obszaru AO generatora map; bez prognozy — tylko
+  Słońce i Księżyc, bez wymyślonych wartości. Zadanie główne zawsze z pól 5W, klucz SARNEG sprawdzany i losowany
+  dla każdego dnia, własne kanały dnia i mapa Załącznika 3 zapisują się w projekcie.
+- Wydruk, Discord, paczka i Wi-Fi z tej samej kopii rozkazu: telefon dostaje kanały i zadanie każdego dnia w rozkazie,
+  bez przykładowych częstotliwości PMR i dawnych wzorów; na wydruku nowe pola (zadania pododdziałów, ROE, słowa
+  kodowe, SARNEG, kanały dnia). Builder usuwa dawne kopie rozkazu z `source\factions\`.
+- Usunięte: dawny formularz (`BuilderLocalizationAndOpordEngine.UiPart.cs`) i warstwy `V34CleanOpordUiTransformer`,
+  `V34CleanOpordCommsStore`, `V34CleanAnnex3AndDiscordEngine`.
+- Opis: `docs/BUILDER_OPORD_ETAP1.md`.
+
 ## Builder — generator paczek, etap 6: przeciąganie plików
 
 - Pliki przeciągnięte na ekran generatora paczek (albo na strefę w sekcji „3. Pliki wspólne”) Builder sam kopiuje

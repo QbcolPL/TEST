@@ -59,24 +59,10 @@ internal static class PackageFreshness
     }
 
     /// <summary>
-    /// Znacznik rozkazu OPORD strony zapisywanego przy każdej zmianie w generatorze OPORD
-    /// (%LOCALAPPDATA%\FieldTakHub\opord_&lt;strona&gt;.json) albo „-”, gdy rozkazu jeszcze nie zapisano.
+    /// Znacznik rozkazu OPORD strony w skrócie wejścia paczki: skrót treści rozkazu z projektu (OpordProjectStore),
+    /// albo „-”, gdy strona nie ma jeszcze rozkazu. Do etapu 1 modułu OPORD był to plik %LOCALAPPDATA%\FieldTakHub\opord_&lt;strona&gt;.json.
     /// </summary>
-    public static string OpordStamp(string? sideName)
-    {
-        try
-        {
-            string slug = TacticalConfigPanel.SanitizeFileName(sideName ?? string.Empty).ToLowerInvariant();
-            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldTakHub", "opord_" + slug + ".json");
-            var info = new FileInfo(path);
-            if (!info.Exists) return "-";
-            return Stamp(info.FullName, info.Length, info.LastWriteTimeUtc);
-        }
-        catch (Exception)
-        {
-            return "-";
-        }
-    }
+    public static string OpordStamp(string? sideName) => OpordProjectStore.Stamp(sideName);
 
     /// <summary>Skrót wejścia i ważność z config.json oraz odcisk podpisu z gotowej paczki; null — paczki nie da się odczytać (np. w trakcie zapisu).</summary>
     public static BuiltPackageInfo? ReadPackage(string? ftakPath)
