@@ -37,12 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -100,6 +96,9 @@ import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.fieldtakhub.hub.R
 
 @Composable
 fun ScannerScreen(state: HubState, vm: HubViewModel) {
@@ -141,11 +140,11 @@ fun ScannerScreen(state: HubState, vm: HubViewModel) {
                     QrCamera(active = !state.overlayOpen, onCode = { vm.onQrScanned(it) }, modifier = Modifier.fillMaxSize())
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                        Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = Hub.Muted, modifier = Modifier.size(64.dp))
+                        Icon(ImageVector.vectorResource(R.drawable.ic_nav_scanner_inactive), contentDescription = null, tint = Hub.Muted, modifier = Modifier.size(64.dp))
                         Spacer(Modifier.height(8.dp))
                         Text("Aparat jest potrzebny do skanowania kodów QR.", color = Hub.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(8.dp))
-                        SecondaryButton("Włącz aparat", Icons.Filled.PhotoCamera) {
+                        SecondaryButton("Włącz aparat", ImageVector.vectorResource(R.drawable.ic_camera_qr)) {
                             cameraLauncher.launch(android.Manifest.permission.CAMERA)
                         }
                     }
@@ -165,7 +164,7 @@ fun ScannerScreen(state: HubState, vm: HubViewModel) {
             Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SecondaryButton("Plik .ftak", Icons.Filled.FolderOpen, Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
+            SecondaryButton("Plik .ftak", ImageVector.vectorResource(R.drawable.ic_files_ftak), Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
             SecondaryButton("Obraz QR", Icons.Filled.Image, Modifier.weight(1f)) { imageLauncher.launch("image/*") }
             SecondaryButton("Link", Icons.Filled.ContentPaste, Modifier.weight(1f)) { pasteOpen = true }
         }
@@ -179,7 +178,7 @@ fun ScannerScreen(state: HubState, vm: HubViewModel) {
         Spacer(Modifier.height(16.dp))
         PrimaryButton(
             "WSTRZYKNIJ DO\nATAK + MESHTASTIC",
-            icon = Icons.Filled.SwapVert,
+            icon = ImageVector.vectorResource(R.drawable.ic_inject_sync_cyan),
             enabled = state.active != null && state.callsign.isNotBlank()
         ) { vm.openInject() }
         if (state.active == null) {

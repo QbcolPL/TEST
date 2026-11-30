@@ -294,6 +294,9 @@ internal static class LoraRegionSpec
 
     /// <summary>Numer regionu w protokole Meshtastic (1 = US, 3 = EU_868, 6 = ANZ…).</summary>
     public static int Code(string? region) => Array.IndexOf(Codes, Normalize(region));
+
+    /// <summary>Nazwa regionu z numeru odczytanego z płytki („EU_868”); 0 i nieznane — „UNSET”.</summary>
+    public static string NameOf(int code) => code > 0 && code < Codes.Length ? Codes[code] : "UNSET";
 }
 
 /// <summary>Ważność paczek w godzinach od zbudowania; 0 — paczka nie wygasa.</summary>

@@ -28,7 +28,7 @@ namespace FieldTakHub.Builder.Services
     public static partial class TacticalMapGeneratorView
     {
         private const string PrintSheetFormatPrefix = "Wydruk z ramką";
-        private const string PrintLogoPackUri = "pack://application:,,,/Assets/field-tak-hub-2.3-icon.png";
+        private const string PrintLogoPackUri = "pack://application:,,,/Assets/fth-emblem-tile.png";
 
         private static FramedPrintDialog _framedPrintWindow;
         private static SheetFormatDef _printSheetFormat;

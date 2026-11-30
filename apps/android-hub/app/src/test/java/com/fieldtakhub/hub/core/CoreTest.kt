@@ -303,7 +303,7 @@ class CoreTest {
         assertEquals(2, pkg.overlays.size)
         assertEquals(2, pkg.opord!!.days.size)
         assertEquals("Drużyna BLUFOR zdobywa wzgórze 404.", pkg.opord!!.days[0].mission)
-        assertEquals("Działamy zespołowo.", pkg.opord!!.days[1].sections.first { it.title.startsWith("3.") }.items.first().second)
+        assertEquals(OpordBlock.Para("A. Zamiar dowódcy", "Działamy zespołowo."), pkg.opord!!.days[1].sections.first { it.number == "3" }.blocks.first())
         assertEquals("SPALONY", pkg.opord!!.codewords.first().duress)
         assertTrue(pkg.mesh!!.effectiveUrl()!!.startsWith("https://meshtastic.org/e/#"))
         assertEquals("Constant", pkg.atakSettings.first { it.key == "locationReportingStrategy" }.value)

@@ -18,13 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +52,9 @@ import com.fieldtakhub.hub.ui.theme.Hub
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.fieldtakhub.hub.R
 
 fun factionColor(hex: String?): Color =
     Atak.parseHexColor(hex)?.let { Color(0xFF000000 or it.toLong()) } ?: Hub.Cyan
@@ -95,8 +94,8 @@ fun PackagesScreen(state: HubState, vm: HubViewModel) {
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Importuj plik", Icons.Filled.FolderOpen, Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
-                SecondaryButton("Skanuj / odbierz", Icons.Filled.QrCodeScanner, Modifier.weight(1f)) { vm.selectTab(Tab.SCANNER) }
+                SecondaryButton("Importuj plik", ImageVector.vectorResource(R.drawable.ic_files_ftak), Modifier.weight(1f)) { fileLauncher.launch(arrayOf("*/*")) }
+                SecondaryButton("Skanuj / odbierz", ImageVector.vectorResource(R.drawable.ic_camera_qr), Modifier.weight(1f)) { vm.selectTab(Tab.SCANNER) }
             }
             val total = state.packages.sumOf { it.sizeBytes }
             Text(
@@ -153,9 +152,9 @@ private fun PackageCard(sp: StoredPackage, state: HubState, vm: HubViewModel, sh
                 Text(sp.source, color = Hub.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!isActive || (pkg.hasOpord && !isOpord)) {
-                        SecondaryButton("Aktywuj", Icons.Filled.CheckCircle, Modifier.weight(1f)) { vm.activate(sp.id) }
+                        SecondaryButton("Aktywuj", ImageVector.vectorResource(R.drawable.ic_check_ok), Modifier.weight(1f)) { vm.activate(sp.id) }
                     }
-                    SecondaryButton("Udostępnij", Icons.Filled.WifiTethering, Modifier.weight(1f)) { share(sp.id) }
+                    SecondaryButton("Udostępnij", ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), Modifier.weight(1f)) { share(sp.id) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SecondaryButton("Szczegóły", Icons.Filled.Info, Modifier.weight(1f), color = Hub.TextDim) { vm.showDetails(sp.id) }

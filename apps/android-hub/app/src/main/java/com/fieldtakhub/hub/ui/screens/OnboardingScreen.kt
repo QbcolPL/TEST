@@ -25,11 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Satellite
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,6 +57,8 @@ import com.fieldtakhub.hub.ui.components.SecondaryButton
 import com.fieldtakhub.hub.ui.components.SectionLabel
 import com.fieldtakhub.hub.ui.components.hubBackground
 import com.fieldtakhub.hub.ui.theme.Hub
+import androidx.compose.ui.res.vectorResource
+import com.fieldtakhub.hub.R
 
 object HubPermissions {
     val location = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -113,17 +111,17 @@ fun OnboardingScreen(state: HubState, vm: HubViewModel, firstRun: Boolean) {
         )
 
         PermissionItem(
-            Icons.Filled.Satellite, "Lokalizacja GPS", locationOk,
+            ImageVector.vectorResource(R.drawable.ic_gps_satellite), "Lokalizacja GPS", locationOk,
             "Pozycja do alarmu SOS z siatką MGRS (SMS do organizatora). Na Androidzie 8–12 także do uruchomienia hotspotu Wi-Fi przy udostępnianiu paczki. Lokalizacja nie jest śledzona w tle ani nigdzie wysyłana."
         ) { launcher.launch(HubPermissions.location) }
 
         PermissionItem(
-            Icons.Filled.PhotoCamera, "Dostęp do aparatu (QR)", cameraOk,
+            ImageVector.vectorResource(R.drawable.ic_camera_qr), "Dostęp do aparatu (QR)", cameraOk,
             "Skanowanie kodów QR z Buildera, plakatów i telefonów innych graczy. Obraz z aparatu nie jest zapisywany."
         ) { launcher.launch(HubPermissions.camera) }
 
         PermissionItem(
-            Icons.Filled.Bluetooth, "Łączność Bluetooth & LoRa", radioOk,
+            ImageVector.vectorResource(R.drawable.ic_bluetooth_lora), "Łączność Bluetooth & LoRa", radioOk,
             if (Build.VERSION.SDK_INT >= 33)
                 "Połączenie z radiem Meshtastic (LoRa) przez Bluetooth oraz „Urządzenia w pobliżu”, bez których Android nie uruchomi hotspotu Wi-Fi do dzielenia się paczką."
             else
@@ -131,7 +129,7 @@ fun OnboardingScreen(state: HubState, vm: HubViewModel, firstRun: Boolean) {
         ) { launcher.launch(HubPermissions.radio) }
 
         PermissionItem(
-            Icons.Filled.FolderOpen, "Dostęp do plików (.ftak)", true,
+            ImageVector.vectorResource(R.drawable.ic_files_ftak), "Dostęp do plików (.ftak)", true,
             "Paczki wskazujesz w systemowym oknie wyboru plików albo otwierasz z komunikatora — aplikacja widzi tylko pliki, które sam wybierzesz. Nie potrzebuje dostępu do całej pamięci."
         ) { }
 

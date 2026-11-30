@@ -20,14 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -72,6 +68,9 @@ import com.fieldtakhub.hub.ui.components.SecondaryButton
 import com.fieldtakhub.hub.ui.components.hubBackground
 import com.fieldtakhub.hub.ui.theme.Hub
 import com.fieldtakhub.hub.ui.theme.Mono
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.fieldtakhub.hub.R
 
 @Composable
 fun HubDialogs(state: HubState, vm: HubViewModel) {
@@ -148,7 +147,7 @@ private fun StepPanel(number: Int, title: String, done: Boolean, content: @Compo
             }
             Spacer(Modifier.width(10.dp))
             Text(title, color = Hub.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (done) Icon(Icons.Filled.CheckCircle, contentDescription = "Wykonano", tint = Hub.Green)
+            if (done) Icon(ImageVector.vectorResource(R.drawable.ic_check_ok), contentDescription = "Wykonano", tint = Hub.Green)
         }
         Spacer(Modifier.height(6.dp))
         content()
@@ -189,7 +188,7 @@ private fun InjectDialog(state: HubState, vm: HubViewModel) {
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton("Wyślij do ATAK", Icons.Filled.Radio, Modifier.fillMaxWidth(), enabled = state.callsign.isNotBlank()) { vm.injectAtakSettings() }
+                SecondaryButton("Wyślij do ATAK", ImageVector.vectorResource(R.drawable.ic_inject_sync_cyan), Modifier.fillMaxWidth(), enabled = state.callsign.isNotBlank()) { vm.injectAtakSettings() }
                 Text("ATAK pokaże okno z listą zmian — zatwierdź je.", color = Hub.TextDim, fontSize = 12.sp)
             }
 
@@ -233,10 +232,14 @@ private fun InjectDialog(state: HubState, vm: HubViewModel) {
                     KeyValue("Kanał", ch?.name?.ifBlank { null } ?: mesh.channelName.ifBlank { "—" })
                     if (lora != null) KeyValue("Radio", "${MeshChannel.REGIONS[lora.region] ?: lora.region} · ${MeshChannel.PRESETS[lora.modemPreset] ?: lora.modemPreset} · hop ${lora.hopLimit}", mono = true)
                     val psk = ch?.psk ?: Codec.base64Decode(mesh.pskBase64)
-                    if (psk != null) KeyValue("Klucz", MeshChannel.describePsk(psk), if (MeshChannel.isPrivatePsk(psk)) Hub.Green else Hub.Amber)
+                    if (psk != null) KeyValue(
+                        "Klucz",
+                        MeshChannel.describePsk(psk) + MeshChannel.keyFingerprint(psk)?.let { " · odcisk $it" }.orEmpty(),
+                        if (MeshChannel.isPrivatePsk(psk)) Hub.Green else Hub.Amber
+                    )
                     if (ch?.uplink == true) Text("Kanał ma włączone wysyłanie do MQTT (uplink) — działa tylko, jeśli radio ma skonfigurowany MQTT.", color = Hub.Amber, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
-                    SecondaryButton("Otwórz w Meshtastic", Icons.Filled.Router, Modifier.fillMaxWidth()) { vm.injectMeshChannel() }
+                    SecondaryButton("Otwórz w Meshtastic", ImageVector.vectorResource(R.drawable.ic_bluetooth_lora), Modifier.fillMaxWidth()) { vm.injectMeshChannel() }
                     Text("Meshtastic zapyta, czy zastąpić kanały — potwierdź. Radio musi być połączone z aplikacją.", color = Hub.TextDim, fontSize = 12.sp)
                 }
             }
@@ -274,7 +277,7 @@ private fun AppRow(check: AppCheck, vm: HubViewModel) {
         if (check.state != CheckState.OK) {
             val bundled = check.requirement.bundledEntry != null
             when {
-                bundled -> SecondaryButton(if (check.state == CheckState.MISSING) "Zainstaluj" else "Aktualizuj", Icons.Filled.CloudDownload) { vm.installApp(check) }
+                bundled -> SecondaryButton(if (check.state == CheckState.MISSING) "Zainstaluj" else "Aktualizuj", ImageVector.vectorResource(R.drawable.ic_apk_install)) { vm.installApp(check) }
                 check.packageName != null && check.requirement.packageNameReliable -> SecondaryButton("Sklep", Icons.Filled.CloudDownload, color = Hub.TextDim) { vm.installApp(check) }
                 else -> Unit
             }
@@ -286,8 +289,8 @@ private fun AppRow(check: AppCheck, vm: HubViewModel) {
 private fun ImportRow(label: String, done: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Hub.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        if (done) Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Hub.Green, modifier = Modifier.size(20.dp).padding(end = 4.dp))
-        SecondaryButton(if (done) "Ponów" else "Do ATAK", Icons.Filled.Radio, color = if (done) Hub.TextDim else Hub.Cyan, onClick = onClick)
+        if (done) Icon(ImageVector.vectorResource(R.drawable.ic_check_ok), contentDescription = null, tint = Hub.Green, modifier = Modifier.size(20.dp).padding(end = 4.dp))
+        SecondaryButton(if (done) "Ponów" else "Do ATAK", ImageVector.vectorResource(R.drawable.ic_inject_sync_cyan), color = if (done) Hub.TextDim else Hub.Cyan, onClick = onClick)
     }
 }
 
@@ -328,7 +331,7 @@ private fun ShareDialog(state: HubState, vm: HubViewModel) {
                 SharePhase.FAILED -> {
                     Text(share.error ?: "Nie udało się uruchomić udostępniania.", color = Hub.Amber, fontSize = 14.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(12.dp))
-                    SecondaryButton("Spróbuj hotspot ponownie", Icons.Filled.WifiTethering, Modifier.fillMaxWidth()) { vm.startShare(share.entryId, true) }
+                    SecondaryButton("Spróbuj hotspot ponownie", ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), Modifier.fillMaxWidth()) { vm.startShare(share.entryId, true) }
                     SecondaryButton("Przez tę samą sieć Wi-Fi", Icons.Filled.Wifi, Modifier.fillMaxWidth()) { vm.startShare(share.entryId, false) }
                     SecondaryButton("Wyślij plik (Quick Share, Bluetooth…)", Icons.Filled.Share, Modifier.fillMaxWidth()) {
                         vm.stopShare()
@@ -424,8 +427,8 @@ private fun DetailsDialog(sp: StoredPackage, state: HubState, vm: HubViewModel) 
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.activeId != sp.id) SecondaryButton("Aktywuj", Icons.Filled.CheckCircle, Modifier.weight(1f)) { vm.activate(sp.id) }
-                SecondaryButton("Udostępnij", Icons.Filled.WifiTethering, Modifier.weight(1f)) { vm.showDetails(null); vm.startShare(sp.id) }
+                if (state.activeId != sp.id) SecondaryButton("Aktywuj", ImageVector.vectorResource(R.drawable.ic_check_ok), Modifier.weight(1f)) { vm.activate(sp.id) }
+                SecondaryButton("Udostępnij", ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), Modifier.weight(1f)) { vm.showDetails(null); vm.startShare(sp.id) }
             }
             Spacer(Modifier.height(20.dp))
         }

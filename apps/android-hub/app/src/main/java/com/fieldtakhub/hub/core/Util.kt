@@ -153,6 +153,19 @@ object NetRules {
         }
     }
 
+    /**
+     * Builder's „Rozkaz przez Wi-Fi” serves the same order twice: /opord/<kod>.json for the phone and
+     * /opord/<kod>.html for reading and printing. For a .json address this returns the matching .html one.
+     */
+    fun opordHtmlUrl(url: String): String? {
+        val t = url.trim()
+        val u = try { java.net.URI(t) } catch (e: Exception) { return null }
+        val path = u.rawPath ?: return null
+        if (u.host.isNullOrBlank() || u.rawQuery != null || u.rawFragment != null) return null
+        if (!Regex("^.*/opord/[^/]+\\.json$", RegexOption.IGNORE_CASE).matches(path)) return null
+        return t.dropLast(5) + ".html"
+    }
+
     /** Google Drive share link -> direct download, exactly like Builder's CloudDistributionService. */
     fun normalizeCloudUrl(url: String): String {
         val u = try { java.net.URI(url.trim()) } catch (e: Exception) { return url }

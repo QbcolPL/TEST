@@ -12,7 +12,7 @@ Pasek boczny po lewej (Alt+1 … Alt+4):
 | Generator Paczek (.ftak) | strony konfliktu i ich paczki: serwer TAK, kanał Meshtastic, kanały głosowe, telefon SOS; rozdawanie przez Wi-Fi z tego komputera, link z chmury, plik albo plakat A4 |
 | Generator Map 1:1 | mapa do druku i mapa offline (.mbtiles) do paczek |
 | Generator OPORD | rozkaz dla każdej strony, dzień po dniu, zapisywany w projekcie: wydruk A4 / PDF, Discord, Wi-Fi i paczka strony |
-| Programator Płytek USB | kanał strony wgrywany do płytek Meshtastic przez USB |
+| Programator Płytek USB | płytki Meshtastic przez USB z kanałem, kluczem, radiem i rolą strony — jak telefony z jej paczki; tryb taśmowy, sprawdzenie po restarcie, lista płytek w `out\<STRONA>\plytki-usb.csv` |
 
 Projekt — razem z rozkazami OPORD wszystkich stron — zapisuje się w pliku `.fthproj` (Ctrl+S, Ctrl+O, Ctrl+N;
 F1 — wszystkie skróty). Przycisk PL / EN
@@ -40,11 +40,13 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
   `Services/OpordBuilderManager.cs`; pogoda i światło dnia: `Services/OpordMetocWeatherService.cs`; klucze SARNEG:
   `Services/SarnegDictionaryService.cs`; rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord
   i paczka: `Services/OpordExport.cs`; rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`).
+- Programator płytek USB — `Services/MeshtasticUsbProvisionerView.cs` (ekran), `Services/Usb/` (protokół Meshtastic,
+  port szeregowy, praca na porcie w tle, reguły i teksty: `UsbBoardSpec.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
   stan projektu, ekran rozkazu OPORD.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik i tłumaczenie okna: `Services/BuilderI18n.cs`).
 - Opis kolejnych zmian: `docs/BUILDER_GENERATOR_PACZEK_ETAP*.md`, `docs/BUILDER_GENERATOR_MAP_ETAP*.md`,
-  `docs/BUILDER_OPORD_ETAP*.md`, `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
+  `docs/BUILDER_OPORD_ETAP*.md`, `docs/BUILDER_PROGRAMATOR_USB_ETAP1.md`, `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
 
 ## Kompilacja i testy
 

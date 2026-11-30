@@ -1,5 +1,35 @@
 # Zmiany
 
+## Builder — programator płytek USB, etap 1: ekran z projektu, płytka sprawdzana po restarcie
+
+- Nowy ekran programatora według projektu: po lewej strona (kanał, klucz z odciskiem, radio), nazwy płytek
+  z podglądem następnej i rola płytki; po prawej podłączone płytki — każdy port ma wiersz ze stanem — płytki
+  zaprogramowane w tej sesji i log portu.
+- Tryb taśmowy (domyślnie): każda płytka podłączona przy otwartym programatorze dostaje profil strony sama, jedna
+  po drugiej; płytki z tej sesji rozpoznaje po numerze węzła i nie programuje drugi raz. Płytki podłączone przed
+  otwarciem programatora czekają na przycisk. Tryb ręczny: przycisk w wierszu płytki.
+- Programator czyta płytkę przed i po zapisie: po restarcie porównuje nazwy, kanał i klucz, radio i rolę ze stroną
+  („✓ sprawdzona” albo „! płytka ma region US, a strona EU 868”). Wcześniej kończył na „wysłano konfigurację”.
+- Kanał i radio płytki są bajt w bajt takie jak w linku kanału paczki strony; działa kanał z linku w karcie strony,
+  presety `VERY_LONG_SLOW` i `LONG_MODERATE` i limit 11 bajtów nazwy kanału. Rola zapisuje się w karcie strony,
+  kanały z poprzednich gier są wyłączane.
+- Lista płytek zapisuje się sama w `out\<STRONA>\plytki-usb.csv`, a numeracja ciągnie się dalej w następnej sesji.
+- Opis: `docs/BUILDER_PROGRAMATOR_USB_ETAP1.md`.
+
+## Aplikacja Android, etap 1: rozkaz jak w Builderze; grafiki z paczki w obu programach
+
+- Telefon (wersja 1.1.0) pokazuje rozkaz w układzie wydruku z Buildera: rozdziały 1–5 i załączniki z tymi samymi
+  literami i nazwami punktów, nagłówek dnia (klasyfikacja, sztab, DTG, rejon, mapy), pogoda ze źródłem. Rozkaz
+  i Ściąga otwierają się na dzisiejszym dniu.
+- Kanały dnia raz: własna tabela dnia albo kanały strony (wcześniej powtórzone jako „Główna / Zapasowa / HQ”).
+  Nowe: Załącznik 1 (role), Załącznik 3 (tytuł i opis mapy), tabela SARNEG ze sprawdzeniem jak w Builderze, odcisk
+  klucza kanału jak po „🎲 Nowy klucz”.
+- Kod „Rozkaz przez Wi-Fi” przynosi także dokument rozkazu z mapą Załącznika 3.
+- Grafiki z paczki „Field TAK Hub UI Assets Pack”: na telefonie ikona aplikacji, emblemat, ikony dolnego paska
+  i przycisków, tło topograficzne; w Builderze ikona programu, emblemat i ikony modułów w pasku bocznym, logo w stopce
+  wydruku mapy. Kolory dopasowane do każdego programu; to, co nie pasowało, zostało poza nimi.
+- Opis: `docs/ANDROID_ETAP1.md`.
+
 ## Builder — generator OPORD, etap 4: silnik rozkazu bez wyłączonych ostrzeżeń; „Nowy klucz” w karcie strony
 
 - Pliki silnika rozkazu (tłumaczenia, SARNEG, pogoda, modele, rozkazy w pamięci, przejście z paska bocznego) nie

@@ -119,7 +119,13 @@ Podpis jest w samej paczce, więc działa tak samo przy każdej drodze do telefo
 
 Sam rozkaz OPORD strony (bez paczki i bez podpisu) idzie przez ten sam serwer, z tym samym tokenem strony:
 `http://<IP>:8766/opord/<token>.html` (przeglądarka) i `.json` (telefon zapisuje go jako rozkaz). Z siecią Wi-Fi kod
-rozkazu to `fieldtak://provision?packageUrl=<adres .json>&wifiSsid=…`, jak kod paczki.
+rozkazu to `fieldtak://provision?packageUrl=<adres .json>&wifiSsid=…`, jak kod paczki. Telefon (od wersji 1.1.0)
+pobiera przy tym także `.html` spod tego samego adresu — dokument rozkazu z mapą Załącznika 3 — i trzyma go obok
+rozkazu.
+
+Telefon pokazuje rozkaz z `opord.json` w układzie `opord.html`: rozdziały 1–5 i załączniki, punkty z literami
+Buildera. Kanały dnia bierze z własnej tabeli dnia (`IncludeCustomChannelsTable` i `CustomChannels`), a bez niej
+z `VoiceChannels` paczki strony; rozkaz bez paczki — z pól `PrimaryRadioFreq`/`PrimaryChannel` i dalszych.
 
 ## Starsze formaty (telefon je czyta, Builder ich już nie tworzy)
 

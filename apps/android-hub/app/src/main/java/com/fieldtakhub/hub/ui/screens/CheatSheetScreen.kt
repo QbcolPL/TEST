@@ -28,6 +28,8 @@ import com.fieldtakhub.hub.core.Atak
 import com.fieldtakhub.hub.core.Callsign
 import com.fieldtakhub.hub.core.MeshChannel
 import com.fieldtakhub.hub.core.Codec
+import com.fieldtakhub.hub.core.OpordChannel
+import com.fieldtakhub.hub.core.SarnegRules
 import com.fieldtakhub.hub.platform.Intents
 import com.fieldtakhub.hub.ui.components.FrameLine
 import com.fieldtakhub.hub.ui.components.HubHeader
@@ -36,12 +38,15 @@ import com.fieldtakhub.hub.ui.components.KeyValue
 import com.fieldtakhub.hub.ui.components.SecondaryButton
 import com.fieldtakhub.hub.ui.components.SectionLabel
 import com.fieldtakhub.hub.ui.theme.Hub
+import java.time.LocalDate
 
 @Composable
 fun CheatSheetScreen(state: HubState, vm: HubViewModel) {
     val active = state.active?.pkg
-    val opord = state.opordSource?.pkg?.opord
-    val day = opord?.days?.firstOrNull()
+    val source = state.opordSource
+    val opord = source?.pkg?.opord
+    // The day of today (before the event the first one), like the OPORD screen.
+    val day = opord?.let { o -> o.days.getOrNull(o.dayIndexFor(LocalDate.now())) }
     Column(
         Modifier
             .fillMaxSize()
@@ -67,37 +72,44 @@ fun CheatSheetScreen(state: HubState, vm: HubViewModel) {
 
         Spacer(Modifier.height(10.dp))
         HubPanel {
-            Text("Częstotliwości", color = Hub.Text, fontWeight = FontWeight.SemiBold)
-            val voices = active?.voiceChannels.orEmpty()
-            for (v in voices) {
-                FrameLine(listOf(listOf(v.band, v.role).filter { it.isNotBlank() }.joinToString(" ") + ": " + v.frequency, v.tone).filter { it.isNotBlank() }.joinToString(" · "))
-            }
-            day?.let { d ->
-                if (d.primaryFreq.isNotBlank()) FrameLine("Główna: ${d.primaryFreq}")
-                if (d.backupFreq.isNotBlank()) FrameLine("Zapasowa: ${d.backupFreq}")
-                if (d.hqFreq.isNotBlank()) FrameLine("HQ: ${d.hqFreq}")
-            }
-            active?.mesh?.let { m ->
-                FrameLine(listOfNotNull("LoRa: " + (m.region ?: "?"), m.modemPreset, "MESH", m.channelName.ifBlank { null }).joinToString(" · "))
+            Text("Łączność" + (day?.let { " · " + it.chip } ?: ""), color = Hub.Text, fontWeight = FontWeight.SemiBold)
+            // One list: the day's own table, else the side's channels (the same rule as the order).
+            val sideChannels = if (source != null) sideChannelsFor(source, state) else active?.voiceChannels.orEmpty()
+            val rows = day?.channelRows(sideChannels) ?: sideChannels.map { OpordChannel(it.role, it.band, it.frequency, it.tone) }
+            for (c in rows) ChannelRow(c)
+            val mesh = active?.mesh ?: source?.pkg?.mesh
+            mesh?.let { m ->
+                FrameLine(m.summaryLine(), color = Hub.TextDim)
                 val psk = Codec.base64Decode(m.pskBase64) ?: m.channelUrl?.let { MeshChannel.decodeUrl(it)?.primary?.psk }
-                if (psk != null) Text("Klucz kanału: " + MeshChannel.describePsk(psk), color = Hub.TextDim, fontSize = 12.sp)
+                if (psk != null) {
+                    val print = if (m.keyFingerprint() == null) MeshChannel.keyFingerprint(psk)?.let { " · odcisk $it" }.orEmpty() else ""
+                    Text("Klucz kanału: " + MeshChannel.describePsk(psk) + print, color = Hub.TextDim, fontSize = 12.sp)
+                }
             }
-            if (voices.isEmpty() && active?.mesh == null && day == null) Text("Brak danych — zaimportuj paczkę.", color = Hub.Muted, fontSize = 13.sp)
+            if (rows.isEmpty() && mesh == null) Text("Brak danych — zaimportuj paczkę.", color = Hub.Muted, fontSize = 13.sp)
         }
 
         if (opord != null) {
             Spacer(Modifier.height(10.dp))
             HubPanel {
                 Text("Hasła i kryptonimy", color = Hub.Text, fontWeight = FontWeight.SemiBold)
-                for (c in opord.codewords) {
-                    Text(listOf(c.word, c.letter, c.digit).filter { it.isNotBlank() }.joinToString(" · "), color = Hub.Text, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
-                    if (c.duress.isNotBlank()) Text("Przymus: ${c.duress}", color = Hub.Red, fontSize = 13.sp)
-                }
+                val codewords = day?.codewords ?: opord.codewords
+                if (codewords.isNotEmpty()) Text("Słowa kodowe", color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                for (c in codewords) CodewordRow(c)
                 day?.let { d ->
-                    if (d.challenge.isNotBlank()) KeyValue("Hasło / odzew", d.challenge)
-                    if (d.sarneg.isNotBlank()) KeyValue("Klucz SARNEG", d.sarneg, mono = true)
+                    if (d.challenge.isNotBlank()) KeyValue("Hasła rozpoznawcze", d.challenge)
+                    if (d.sarneg.isNotBlank()) {
+                        val key = SarnegRules.key(d.sarneg)
+                        Text(
+                            "Klucz SARNEG" + if (key.valid) "" else " — " + key.note,
+                            color = if (key.valid) Hub.TextDim else Hub.Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+                        )
+                        SarnegGrid(key)
+                    }
                     if (d.targetCodeNames.isNotBlank()) KeyValue("Kryptonimy obiektów", d.targetCodeNames)
                 }
+                if (codewords.isEmpty() && day?.challenge.isNullOrBlank() && day?.sarneg.isNullOrBlank() && day?.targetCodeNames.isNullOrBlank())
+                    Text("Rozkaz nie ma haseł ani kryptonimów.", color = Hub.Muted, fontSize = 13.sp)
             }
         }
 
@@ -118,7 +130,7 @@ fun CheatSheetScreen(state: HubState, vm: HubViewModel) {
             SecondaryButton("Odśwież status", Icons.Filled.Refresh, Modifier.weight(1f)) { vm.refreshStatus() }
         }
         Text(
-            "Field TAK Hub ${BuildConfig.VERSION_NAME} · obsługuje paczki Buildera: v2 i v3.0 (z podpisem wydawcy), v2.4, QR offline i OPORD.",
+            "Field TAK Hub ${BuildConfig.VERSION_NAME} · obsługuje paczki Buildera: v2 i v3.0 (z podpisem wydawcy), v2.4, QR offline, OPORD i „Rozkaz przez Wi-Fi”.",
             color = Hub.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp)
         )
         Spacer(Modifier.height(16.dp))

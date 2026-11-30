@@ -157,6 +157,16 @@ object MeshChannel {
 
     fun isPrivatePsk(psk: ByteArray): Boolean = psk.size == 16 || psk.size == 32
 
+    /**
+     * Fingerprint of a private channel key, the same one Builder shows after „Nowy klucz”
+     * (ChannelKeySpec.Fingerprint): the first four bytes of SHA-256 of the key, „ABCD-EF01”. Null for public keys.
+     */
+    fun keyFingerprint(psk: ByteArray): String? {
+        if (!isPrivatePsk(psk)) return null
+        val hex = Hex.encode(Codec.sha256(psk)).uppercase(java.util.Locale.ROOT)
+        return hex.substring(0, 4) + "-" + hex.substring(4, 8)
+    }
+
     private fun writeVarint(out: ByteArrayOutputStream, value: Long) {
         var v = value
         while (v and 0x7FL.inv() != 0L) {

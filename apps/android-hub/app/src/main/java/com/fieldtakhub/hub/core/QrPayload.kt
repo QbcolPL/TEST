@@ -17,7 +17,7 @@ sealed class QrPayload {
         val wifi: WifiCredentials?
     ) : QrPayload()
 
-    /** Builder v3.0 "OPORD (LAN)" link: http://IP:8766/opord/FACTION.html */
+    /** Builder's „Rozkaz przez Wi-Fi” link: http://IP:8766/opord/<kod>.html (the .json next to it is read). */
     data class OpordLink(val jsonUrl: String, val htmlUrl: String) : QrPayload()
 
     /** Builder v3.0 "QR offline (JSON)". */

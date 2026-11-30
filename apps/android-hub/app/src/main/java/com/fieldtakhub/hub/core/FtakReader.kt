@@ -57,7 +57,7 @@ class FtakArchive(file: File) : Closeable {
  *                        since Builder stage 4 signed with the same META-INF files as v2 (older ones: unsigned)
  *  - FTAK v2.4 faction   manifest.json (schemaVersion "2.4"), files under source/
  *  - offline QR JSON     v3.0 config without files
- *  - OPORD only          opord.json from Builder's LAN OPORD link
+ *  - OPORD only          opord.json from Builder's „Rozkaz przez Wi-Fi” code (with opord.html next to it)
  */
 object FtakParser {
     private val SIGNATURE_FILES = setOf("META-INF/checksums.sha256", "META-INF/signature.ed25519", "META-INF/publisher.pub")

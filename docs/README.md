@@ -7,7 +7,7 @@
 - [Format paczki `.ftak`](FTAK_FORMAT.md) — zawartość paczki strony, `config.json`, podpis organizatora i to,
   jak telefon go sprawdza.
 
-## Zmiany w Builderze, krok po kroku
+## Zmiany w programach, krok po kroku
 
 Generator paczek `.ftak` (moduł 1):
 
@@ -30,6 +30,16 @@ Generator OPORD:
    modele rozkazu, rozkazy w pamięci), bez zmiany działania.
 4. [Etap 4](BUILDER_OPORD_ETAP4.md) — pliki silnika rozkazu bez wyłączonych ostrzeżeń kompilatora; przy okazji
    „🎲 Nowy klucz” w karcie strony generatora paczek pyta przed zmianą i pokazuje odcisk nowego klucza.
+
+Programator płytek USB:
+
+1. [Etap 1](BUILDER_PROGRAMATOR_USB_ETAP1.md) — ekran z projektu, tryb taśmowy, płytka sprawdzana po restarcie,
+   kanał i radio jak w linku paczki strony, lista płytek w folderze strony.
+
+Aplikacja Android:
+
+1. [Etap 1](ANDROID_ETAP1.md) — rozkaz w układzie wydruku z Buildera, kanały dnia bez powtórzeń, rozkaz przez Wi-Fi
+   z dokumentem i mapą; grafiki z paczki w aplikacji i w Builderze.
 
 Generator map:
 

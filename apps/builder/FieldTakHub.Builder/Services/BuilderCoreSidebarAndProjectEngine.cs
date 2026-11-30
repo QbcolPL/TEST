@@ -1174,7 +1174,8 @@ namespace FieldTakHub.Builder.Services
             DockPanel.SetDock(collapseArrowBtn, Dock.Right);
             brandRow.Children.Add(collapseArrowBtn);
 
-            var radarIcon = CreateTacticalVectorIcon(
+            // Emblemat z paczki graficznej (ten sam co ikona aplikacji na telefonie); bez słownika ikon — dawny radar.
+            FrameworkElement radarIcon = FthIcons.Image(FthIcons.Emblem, 26) ?? CreateTacticalVectorIcon(
                 "M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 19.93,11H17.91A6,6 0 0,0 13,6.09V4.07C12.67,4.03 12.34,4 12,4M11,4.07V6.09A6,6 0 0,0 6.09,11H4.07A8,8 0 0,1 11,4.07M12,8A4,4 0 0,0 8,12A4,4 0 0,0 12,16A4,4 0 0,0 16,12A4,4 0 0,0 12,8M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M4.07,13H6.09A6,6 0 0,0 11,17.91V19.93A8,8 0 0,1 4.07,13M17.91,13H19.93A8,8 0 0,1 13,19.93V17.91A6,6 0 0,0 17.91,13Z",
                 TacticalConfigPanel.BrushAccent,
                 24);
@@ -1219,16 +1220,16 @@ namespace FieldTakHub.Builder.Services
             string iconUsb = "M9,3V5H7A2,2 0 0,0 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11H21V9H19V7A2,2 0 0,0 17,5H15V3H13V5H11V3H9M7,7H17V17H7V7M9,9V15H15V9H9Z";
             string iconCoffee = "M2,21V19H20V21H2M20,8V5H18V8H20M20,3A2,2 0 0,1 22,5V8A2,2 0 0,1 20,10H18V13A4,4 0 0,1 14,17H8A4,4 0 0,1 4,13V3H20M16,5H6V13A2,2 0 0,0 8,15H14A2,2 0 0,0 16,13V5Z";
 
-            _navBtnPackages = CreateSidebarNavButton(iconPkg, "Generator Paczek (.ftak)", () => SwitchActiveModule(win, BuilderActiveModule.PackageGenerator));
+            _navBtnPackages = CreateSidebarNavButton(iconPkg, "Generator Paczek (.ftak)", () => SwitchActiveModule(win, BuilderActiveModule.PackageGenerator), FthIcons.Packages);
             topStack.Children.Add(_navBtnPackages);
 
-            _navBtnMaps = CreateSidebarNavButton(iconMap, "Generator Map 1:1", () => SwitchActiveModule(win, BuilderActiveModule.MapGenerator));
+            _navBtnMaps = CreateSidebarNavButton(iconMap, "Generator Map 1:1", () => SwitchActiveModule(win, BuilderActiveModule.MapGenerator), FthIcons.Maps);
             topStack.Children.Add(_navBtnMaps);
 
-            _navBtnOpord = CreateSidebarNavButton(iconOpord, "Generator OPORD", () => SwitchActiveModule(win, BuilderActiveModule.OpordGenerator));
+            _navBtnOpord = CreateSidebarNavButton(iconOpord, "Generator OPORD", () => SwitchActiveModule(win, BuilderActiveModule.OpordGenerator), FthIcons.Opord);
             topStack.Children.Add(_navBtnOpord);
 
-            _navBtnUsb = CreateSidebarNavButton(iconUsb, "Programator Płytek USB", () => SwitchActiveModule(win, BuilderActiveModule.UsbProgrammer));
+            _navBtnUsb = CreateSidebarNavButton(iconUsb, "Programator Płytek USB", () => SwitchActiveModule(win, BuilderActiveModule.UsbProgrammer), FthIcons.Usb);
             topStack.Children.Add(_navBtnUsb);
 
             // Alt+1…4 — w tej samej kolejności co przyciski modułów (Ctrl+cyfra należy do zakładek generatora map).
@@ -1348,10 +1349,10 @@ namespace FieldTakHub.Builder.Services
             expandArrowBtn.Margin = new Thickness(0, 0, 0, 14);
             _collapsedSidebarStrip.Children.Add(expandArrowBtn);
 
-            _miniBtnPackages = CreateCollapsedIconOnlyButton(iconPkg, "Generator Paczek (.ftak) — Alt+1", () => SwitchActiveModule(win, BuilderActiveModule.PackageGenerator));
-            _miniBtnMaps = CreateCollapsedIconOnlyButton(iconMap, "Generator Map 1:1 — Alt+2", () => SwitchActiveModule(win, BuilderActiveModule.MapGenerator));
-            _miniBtnOpord = CreateCollapsedIconOnlyButton(iconOpord, "Generator OPORD — Alt+3", () => SwitchActiveModule(win, BuilderActiveModule.OpordGenerator));
-            _miniBtnUsb = CreateCollapsedIconOnlyButton(iconUsb, "Programator Płytek USB — Alt+4", () => SwitchActiveModule(win, BuilderActiveModule.UsbProgrammer));
+            _miniBtnPackages = CreateCollapsedIconOnlyButton(iconPkg, "Generator Paczek (.ftak) — Alt+1", () => SwitchActiveModule(win, BuilderActiveModule.PackageGenerator), FthIcons.Packages);
+            _miniBtnMaps = CreateCollapsedIconOnlyButton(iconMap, "Generator Map 1:1 — Alt+2", () => SwitchActiveModule(win, BuilderActiveModule.MapGenerator), FthIcons.Maps);
+            _miniBtnOpord = CreateCollapsedIconOnlyButton(iconOpord, "Generator OPORD — Alt+3", () => SwitchActiveModule(win, BuilderActiveModule.OpordGenerator), FthIcons.Opord);
+            _miniBtnUsb = CreateCollapsedIconOnlyButton(iconUsb, "Programator Płytek USB — Alt+4", () => SwitchActiveModule(win, BuilderActiveModule.UsbProgrammer), FthIcons.Usb);
             _miniBtnSupport = CreateCollapsedIconOnlyButton(iconCoffee, "☕ Wesprzyj twórcę", () => InvokeSupportCreatorAction(win));
 
             _collapsedSidebarStrip.Children.Add(_miniBtnPackages);
@@ -1388,7 +1389,7 @@ namespace FieldTakHub.Builder.Services
             return btn;
         }
 
-        private static Button CreateCollapsedIconOnlyButton(string svgPathData, string toolTipText, Action onClick)
+        private static Button CreateCollapsedIconOnlyButton(string svgPathData, string toolTipText, Action onClick, string? iconKey = null)
         {
             var btn = new Button
             {
@@ -1402,7 +1403,7 @@ namespace FieldTakHub.Builder.Services
                 BorderThickness = new Thickness(1),
                 Cursor = Cursors.Hand
             };
-            btn.Content = CreateTacticalVectorIcon(svgPathData, TacticalConfigPanel.BrushAccent, 17);
+            btn.Content = (iconKey == null ? null : FthIcons.Image(iconKey, 18)) ?? CreateTacticalVectorIcon(svgPathData, TacticalConfigPanel.BrushAccent, 17);
             btn.Click += (_, __) => onClick?.Invoke();
             return btn;
         }
@@ -1464,7 +1465,6 @@ namespace FieldTakHub.Builder.Services
                     if (_originalMainWindowContentHost != null) _originalMainWindowContentHost.Visibility = Visibility.Visible;
                     TacticalMapGeneratorView.HideFullScreenMapTab();
                     MeshtasticUsbProvisionerView.ShowUsbProvisionerTab(win);
-                    V34CleanUsbProgrammerBridge.SyncUsbProgrammerUi(win);
                     break;
             }
 
@@ -1585,7 +1585,7 @@ namespace FieldTakHub.Builder.Services
             if (tb != null) tb.Text = text;
         }
 
-        private static Button CreateSidebarNavButton(string svgPathData, string labelText, Action onClick)
+        private static Button CreateSidebarNavButton(string svgPathData, string labelText, Action onClick, string? iconKey = null)
         {
             var btn = new Button
             {
@@ -1601,7 +1601,8 @@ namespace FieldTakHub.Builder.Services
             };
 
             var row = new DockPanel { LastChildFill = true };
-            var icon = CreateTacticalVectorIcon(svgPathData, TacticalConfigPanel.BrushAccent, 18);
+            // Ikona modułu z paczki graficznej (te same co na telefonie); bez słownika ikon — dawny symbol.
+            FrameworkElement icon = (iconKey == null ? null : FthIcons.Image(iconKey, 19)) ?? CreateTacticalVectorIcon(svgPathData, TacticalConfigPanel.BrushAccent, 18);
             icon.Margin = new Thickness(0, 0, 10, 0);
             DockPanel.SetDock(icon, Dock.Left);
             row.Children.Add(icon);
@@ -2275,71 +2276,4 @@ namespace FieldTakHub.Builder.Services
     }
     // [END_V34_CLEAN_MAP_STUDIO_ENGINE]
 
-    // [START_V34_CLEAN_USB_BRIDGE]
-    public static class V34CleanUsbProgrammerBridge
-    {
-        public static void SyncUsbProgrammerUi(Window win)
-        {
-            try
-            {
-                var w = win ?? Application.Current?.MainWindow;
-                if (w == null) return;
-
-                var all = V34CleanFtakAndFactionEngine.ScanAllWindowRoots(w);
-                var cleanFactionNames = V34CleanOpordDataEngine.GetCleanFactionNames(w);
-
-                foreach (var tb in all.OfType<TextBlock>())
-                {
-                    string txt = (tb.Text ?? "").Trim();
-                    if (txt.Contains("PROGRAMATOR P\u0141YTEK USB", StringComparison.OrdinalIgnoreCase) ||
-                        txt.Contains("MASOWY PROGRAMATOR", StringComparison.OrdinalIgnoreCase) ||
-                        txt.Contains("USB BOARD PROGRAMMER", StringComparison.OrdinalIgnoreCase))
-                    {
-                        DependencyObject root = LogicalTreeHelper.GetParent(tb) ?? VisualTreeHelper.GetParent(tb);
-                        while (root != null && !(root is StackPanel || root is Grid))
-                        {
-                            root = LogicalTreeHelper.GetParent(root) ?? VisualTreeHelper.GetParent(root);
-                        }
-
-                        if (root != null)
-                        {
-                            var usbElems = V34CleanSidebarAndHeaderEngine.GetLogicalTreeNodes(root);
-                            foreach (var cb in usbElems.OfType<ComboBox>())
-                            {
-                                for (int i = cb.Items.Count - 1; i >= 0; i--)
-                                {
-                                    string itemStr = cb.Items[i]?.ToString() ?? "";
-                                    if (V34CleanOpordDataEngine.IsGarbageFactionName(itemStr))
-                                    {
-                                        cb.Items.RemoveAt(i);
-                                    }
-                                }
-
-                                foreach (string fn in cleanFactionNames)
-                                {
-                                    bool exists = false;
-                                    foreach (var existing in cb.Items)
-                                    {
-                                        if (string.Equals(existing?.ToString(), fn, StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            exists = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!exists) cb.Items.Add(fn);
-                                }
-
-                                if (cb.SelectedItem == null && cb.Items.Count > 0)
-                                {
-                                    cb.SelectedIndex = 0;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
-    }
-    // [END_V34_CLEAN_USB_BRIDGE]
 }

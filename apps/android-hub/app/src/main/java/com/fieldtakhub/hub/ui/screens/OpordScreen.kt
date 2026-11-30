@@ -25,12 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.SettingsInputAntenna
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,9 +49,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,22 +61,32 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fieldtakhub.hub.HubState
 import com.fieldtakhub.hub.HubViewModel
-import com.fieldtakhub.hub.core.Mgrs
+import com.fieldtakhub.hub.R
 import com.fieldtakhub.hub.core.MeshConfig
+import com.fieldtakhub.hub.core.Mgrs
+import com.fieldtakhub.hub.core.OpordBlock
+import com.fieldtakhub.hub.core.OpordChannel
+import com.fieldtakhub.hub.core.OpordCodeword
+import com.fieldtakhub.hub.core.OpordColumns
 import com.fieldtakhub.hub.core.OpordDay
 import com.fieldtakhub.hub.core.OpordParser
+import com.fieldtakhub.hub.core.SarnegKey
+import com.fieldtakhub.hub.core.VoiceChannel
 import com.fieldtakhub.hub.data.StoredPackage
 import com.fieldtakhub.hub.platform.Intents
+import com.fieldtakhub.hub.ui.components.Badge
 import com.fieldtakhub.hub.ui.components.BracketTab
 import com.fieldtakhub.hub.ui.components.FrameLine
 import com.fieldtakhub.hub.ui.components.HubHeader
 import com.fieldtakhub.hub.ui.components.HubPanel
+import com.fieldtakhub.hub.ui.components.KeyValue
 import com.fieldtakhub.hub.ui.components.SecondaryButton
 import com.fieldtakhub.hub.ui.components.SectionLabel
 import com.fieldtakhub.hub.ui.theme.Hub
 import com.fieldtakhub.hub.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 @Composable
 fun OpordScreen(state: HubState, vm: HubViewModel) {
@@ -96,26 +105,31 @@ fun OpordScreen(state: HubState, vm: HubViewModel) {
             Spacer(Modifier.height(14.dp))
             HubPanel {
                 Text("Brak rozkazu OPORD", color = Hub.Text, fontWeight = FontWeight.Bold)
-                Text("Zaimportuj paczkę z rozkazem albo kod „OPORD (LAN)” z Buildera.", color = Hub.TextDim, fontSize = 13.sp)
+                Text(
+                    "Zaimportuj paczkę strony z rozkazem albo zeskanuj kod z okna „Rozkaz przez Wi-Fi” w Builderze.",
+                    color = Hub.TextDim, fontSize = 13.sp
+                )
             }
             return@Column
         }
-        SectionLabel("Rozkaz bojowy (OPORD) & łączność", color = Hub.Text)
+        SectionLabel("Rozkaz bojowy (OPORD)", color = Hub.Text)
         Text(
-            listOf("OPORD", opord.operationNumber, opord.faction).filter { it.isNotBlank() }.joinToString(" · "),
+            listOf(opord.eventName, opord.operationNumber, opord.faction).filter { it.isNotBlank() }.joinToString(" · "),
             color = Hub.TextDim, fontSize = 13.sp
         )
-        var selected by rememberSaveable(source.id) { mutableIntStateOf(0) }
+        // Opens on today's day (before the event: the first one), like the day bar in Builder.
+        var selected by rememberSaveable(source.id) { mutableIntStateOf(opord.dayIndexFor(LocalDate.now())) }
         val mapIndex = opord.days.size
+        val shown = selected.coerceIn(0, mapIndex)
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            opord.days.forEachIndexed { i, d -> BracketTab(d.title, selected == i) { selected = i } }
-            BracketTab("Mapa", selected == mapIndex) { selected = mapIndex }
+            opord.days.forEachIndexed { i, d -> BracketTab(d.chip, shown == i) { selected = i } }
+            BracketTab("Mapa", shown == mapIndex) { selected = mapIndex }
         }
-        if (selected < opord.days.size) {
-            DayView(opord.days[selected], source, state, vm)
+        if (shown < opord.days.size) {
+            DayView(opord.days[shown], opord.eventName, source, state, vm)
         } else {
             MapView(source, opord.days, vm)
         }
@@ -179,7 +193,7 @@ private fun SosPanel(state: HubState, vm: HubViewModel) {
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.SettingsInputAntenna, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(ImageVector.vectorResource(R.drawable.ic_sos_beacon_red), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("WYŚLIJ\nSMS SOS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 17.sp)
             }
@@ -191,88 +205,197 @@ private fun SosPanel(state: HubState, vm: HubViewModel) {
     }
 }
 
+/** The side's channels: from the order's own package, else from the active package of the same side. */
+internal fun sideChannelsFor(source: StoredPackage, state: HubState): List<VoiceChannel> {
+    if (source.pkg.voiceChannels.isNotEmpty()) return source.pkg.voiceChannels
+    val active = state.active?.pkg ?: return emptyList()
+    val side = source.pkg.opord?.faction.orEmpty()
+    return if (side.isBlank() || active.faction.equals(side, ignoreCase = true)) active.voiceChannels else emptyList()
+}
+
 @Composable
-private fun DayView(day: OpordDay, source: StoredPackage, state: HubState, vm: HubViewModel) {
+private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, state: HubState, vm: HubViewModel) {
     val mesh: MeshConfig? = source.pkg.mesh ?: state.active?.pkg?.mesh
-    val voices = (source.pkg.voiceChannels.ifEmpty { state.active?.pkg?.voiceChannels.orEmpty() })
-    HubPanel {
-        Text("TABELA CZĘSTOTLIWOŚCI (Radio)", color = Hub.TextDim, fontSize = 13.sp, letterSpacing = 1.sp, modifier = Modifier.padding(bottom = 4.dp))
-        for (v in voices) {
-            val head = listOf(v.band, v.role).filter { it.isNotBlank() }.joinToString(" ")
-            FrameLine(listOf(head.ifBlank { "Radio" } + ": " + v.frequency, v.tone).filter { it.isNotBlank() }.joinToString(" · "))
+    val sideChannels = sideChannelsFor(source, state)
+
+    // Header of the printout: classification banner, order, day and date, HQ, DTG, area, maps.
+    HubPanel(border = if (day.secret) Hub.Red else Hub.Border) {
+        Text(
+            day.banner, color = if (day.secret) Hub.Red else Hub.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            "OPORD " + eventName.ifBlank { "OPERACJA" } + if (day.operationNumber.isBlank()) "" else " — " + day.operationNumber,
+            color = Hub.Text, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+        Text(listOf(day.title, day.longDate).filter { it.isNotBlank() }.joinToString(" · "), color = Hub.Cyan, fontSize = 13.sp)
+        val meta = listOfNotNull(
+            day.issuingHq.ifBlank { null }?.let { "${OpordColumns.HQ}: $it" },
+            day.dtg.ifBlank { null }?.let { "DTG: $it" }
+        )
+        if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        if (day.locationName.isNotBlank()) Text("${OpordColumns.AREA}: ${day.locationName}", color = Hub.TextDim, fontSize = 12.sp)
+        if (day.mapReferences.isNotBlank()) Text("${OpordColumns.MAPS}: ${day.mapReferences}", color = Hub.TextDim, fontSize = 12.sp)
+    }
+
+    if (day.metoc.isNotEmpty() || day.schedule.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        HubPanel {
+            if (day.metoc.isNotEmpty()) {
+                Text(OpordColumns.WEATHER.uppercase(), color = Hub.TextDim, fontSize = 12.sp, letterSpacing = 1.sp)
+                for ((label, value) in day.metoc) KeyValue(label, value)
+                if (day.metocSource.isNotBlank()) Text(day.metocSource, color = Hub.Muted, fontSize = 11.sp)
+            }
+            if (day.schedule.isNotBlank()) {
+                Text(
+                    OpordColumns.SCHEDULE.uppercase(), color = Hub.TextDim, fontSize = 12.sp, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(top = if (day.metoc.isEmpty()) 0.dp else 10.dp)
+                )
+                Text(day.schedule, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp)
+            }
         }
-        if (day.primaryFreq.isNotBlank()) FrameLine("Główna: ${day.primaryFreq}" + day.primaryChannel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
-        if (day.backupFreq.isNotBlank()) FrameLine("Zapasowa: ${day.backupFreq}" + day.alternateChannel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
-        if (day.hqFreq.isNotBlank()) FrameLine("HQ: ${day.hqFreq}" + day.hqChannel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
-        if (mesh != null) {
-            FrameLine(listOfNotNull("LoRa: " + (mesh.region ?: "?"), mesh.modemPreset, "MESH", mesh.channelName.ifBlank { null }).joinToString(" · "))
-        }
-        if (day.customChannelsTable.isNotBlank()) Text(day.customChannelsTable, color = Hub.Text, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-        if (day.commsSummary.isNotBlank()) Text(day.commsSummary, color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        if (voices.isEmpty() && mesh == null && day.primaryFreq.isBlank()) Text("Brak częstotliwości w rozkazie.", color = Hub.Muted, fontSize = 13.sp)
     }
-    Spacer(Modifier.height(12.dp))
-    val header = listOf(day.dateIso, day.locationName).filter { it.isNotBlank() }.joinToString(" · ")
-    if (header.isNotBlank()) Text(header, color = Hub.TextDim, fontSize = 13.sp)
-    if (day.mission.isNotBlank()) {
-        Text("Zadanie:", color = Hub.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-        Text(day.mission, color = Hub.Text, fontSize = 16.sp, lineHeight = 22.sp)
-    }
-    if (day.schedule.isNotBlank()) {
-        Text("Harmonogram:", color = Hub.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-        Text(day.schedule, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp)
-    }
-    if (day.metoc.isNotEmpty()) {
-        Text(day.metoc.joinToString("  ·  ") { "${it.first}: ${it.second}" }, color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-    }
+
+    // Sections 1–5 and the annexes in Builder's order; mission and communications open first.
     Spacer(Modifier.height(10.dp))
     for (section in day.sections) {
-        var open by remember(section.title) { mutableStateOf(false) }
-        HubPanel(modifier = Modifier.padding(vertical = 4.dp), onClick = { open = !open }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(section.title, color = Hub.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        var open by remember(day.title, day.dateIso, section.heading) { mutableStateOf(section.number == "2" || section.number == "4") }
+        HubPanel(modifier = Modifier.padding(vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text(section.heading, color = Hub.Text, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
                 Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = Hub.TextDim)
             }
-            if (open) {
-                for ((label, value) in section.items) {
-                    Text(label, color = Hub.Cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                    Text(value, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp)
-                }
-            }
-        }
-    }
-    if (day.codewords.isNotEmpty() || day.challenge.isNotBlank() || day.sarneg.isNotBlank()) {
-        HubPanel(modifier = Modifier.padding(vertical = 4.dp)) {
-            Text("Hasła i kody", color = Hub.Text, fontWeight = FontWeight.SemiBold)
-            for (c in day.codewords) {
-                Text(
-                    listOf(c.word, c.letter, c.digit).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = Hub.Text, fontFamily = Mono, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)
-                )
-                if (c.duress.isNotBlank()) Text("Słowo przymusu: ${c.duress}", color = Hub.Red, fontSize = 13.sp)
-            }
-            if (day.challenge.isNotBlank()) {
-                Text("Hasło / odzew", color = Hub.Cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                Text(day.challenge, color = Hub.Text, fontSize = 14.sp)
-            }
-            if (day.sarneg.isNotBlank()) {
-                Text("Klucz SARNEG", color = Hub.Cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                Text(day.sarneg, color = Hub.Text, fontFamily = Mono, fontSize = 14.sp)
-            }
-        }
-    }
-    if (day.roster.isNotEmpty()) {
-        HubPanel(modifier = Modifier.padding(vertical = 4.dp)) {
-            Text("Skład drużyny", color = Hub.Text, fontWeight = FontWeight.SemiBold)
-            for (r in day.roster) {
-                Text(r.callsign, color = Hub.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                Text(listOf(r.role, r.gear).filter { it.isNotBlank() }.joinToString(" · "), color = Hub.TextDim, fontSize = 13.sp)
-            }
+            if (open) for (block in section.blocks) BlockView(block, day, sideChannels, mesh)
         }
     }
     if (source.pkg.opordHtmlEntry != null) {
         Spacer(Modifier.height(8.dp))
-        SecondaryButton("Pełny rozkaz (dokument)", Icons.Filled.Description, Modifier.fillMaxWidth()) { vm.showDocument(true) }
+        SecondaryButton("Pełny rozkaz (dokument)", ImageVector.vectorResource(R.drawable.ic_nav_opord_active), Modifier.fillMaxWidth()) { vm.showDocument(true) }
+    }
+}
+
+@Composable
+private fun BlockLabel(text: String, warn: Boolean = false) {
+    Text(
+        text, color = if (warn) Hub.Amber else Hub.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<VoiceChannel>, mesh: MeshConfig?) {
+    when (block) {
+        is OpordBlock.Para -> {
+            BlockLabel(block.label)
+            Text(block.value, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+        is OpordBlock.Task -> {
+            BlockLabel(block.label)
+            val shape = RoundedCornerShape(8.dp)
+            Text(
+                block.value, color = Hub.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp,
+                modifier = Modifier.fillMaxWidth().clip(shape).background(Hub.CyanSoft).border(1.5.dp, Hub.Cyan, shape).padding(10.dp)
+            )
+        }
+        is OpordBlock.ChannelTable -> {
+            BlockLabel(block.label)
+            if (block.summary.isNotBlank()) Text(block.summary, color = Hub.TextDim, fontSize = 12.sp, lineHeight = 17.sp)
+            val rows = day.channelRows(sideChannels)
+            for (c in rows) ChannelRow(c)
+            if (mesh != null) FrameLine(mesh.summaryLine(), color = Hub.TextDim)
+            if (rows.isEmpty() && block.summary.isBlank() && mesh == null) Text("Brak kanałów w rozkazie i w paczce.", color = Hub.Muted, fontSize = 13.sp)
+            if (day.channels.isNotEmpty()) Text("Własna tabela kanałów tego dnia.", color = Hub.Muted, fontSize = 11.sp)
+        }
+        is OpordBlock.CodewordTable -> {
+            BlockLabel(block.label)
+            for (c in block.rows) CodewordRow(c)
+        }
+        is OpordBlock.SarnegTable -> {
+            BlockLabel(block.label + if (block.key.valid) "" else " — " + block.key.note, warn = !block.key.valid)
+            SarnegGrid(block.key)
+        }
+        is OpordBlock.RosterTable -> {
+            BlockLabel(block.label)
+            for (r in block.rows) {
+                Text(r.callsign.ifBlank { "—" }, color = Hub.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                val detail = listOf(r.role, r.gear).filter { it.isNotBlank() }.joinToString(" · ")
+                if (detail.isNotBlank()) Text(detail, color = Hub.TextDim, fontSize = 13.sp)
+            }
+        }
+        is OpordBlock.RoleTable -> {
+            BlockLabel(block.label)
+            for (r in block.rows) {
+                Text(
+                    r.name + if (r.dutyMode.isBlank()) "" else " · " + r.dutyMode,
+                    color = Hub.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)
+                )
+                if (r.duties.isNotBlank()) Text(r.duties, color = Hub.Text, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+        }
+        is OpordBlock.MapAnnex -> {
+            BlockLabel(block.label)
+            if (block.title.isNotBlank()) Text(block.title, color = Hub.Text, fontWeight = FontWeight.SemiBold)
+            if (block.notes.isNotBlank()) Text(block.notes, color = Hub.TextDim, fontSize = 13.sp)
+            Text("Mapa jest w zakładce „Mapa”.", color = Hub.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+/** One radio channel: role and band, the frequency large, tone or code below. */
+@Composable
+internal fun ChannelRow(c: OpordChannel) {
+    val shape = RoundedCornerShape(6.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(shape)
+            .background(Hub.Background)
+            .border(1.dp, Hub.Border, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(c.role.ifBlank { OpordColumns.CHANNEL_ROLE }, color = Hub.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (c.band.isNotBlank()) Badge(c.band, Hub.Cyan)
+        }
+        Text(c.frequency.ifBlank { "—" }, color = Hub.Cyan, fontFamily = Mono, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (c.tone.isNotBlank()) Text("${OpordColumns.TONE}: ${c.tone}", color = Hub.TextDim, fontSize = 12.sp)
+    }
+}
+
+@Composable
+internal fun CodewordRow(c: OpordCodeword) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(c.word.ifBlank { "—" }, color = Hub.Text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        val code = listOfNotNull(
+            c.letter.ifBlank { null }?.let { "${OpordColumns.LETTER} $it" },
+            c.digit.ifBlank { null }?.let { "${OpordColumns.DIGIT} $it" }
+        ).joinToString(" · ")
+        if (code.isNotBlank()) Text(code, color = Hub.Cyan, fontSize = 13.sp)
+    }
+    if (c.duress.isNotBlank()) Text("${OpordColumns.DURESS}: ${c.duress}", color = Hub.Red, fontSize = 13.sp)
+}
+
+/** Ten letters over the digits 0–9, like the SARNEG table of Builder's printout. */
+@Composable
+internal fun SarnegGrid(key: SarnegKey) {
+    val shape = RoundedCornerShape(4.dp)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        key.letters.forEachIndexed { i, ch ->
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(1.dp)
+                    .clip(shape)
+                    .background(Hub.Background)
+                    .border(1.dp, Hub.Border, shape)
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(ch.toString(), color = if (key.valid) Hub.Cyan else Hub.Amber, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(i.toString(), color = Hub.TextDim, fontFamily = Mono, fontSize = 12.sp)
+            }
+        }
     }
 }
 
@@ -290,9 +413,23 @@ private fun MapView(source: StoredPackage, days: List<OpordDay>, vm: HubViewMode
         list == null -> Text("Wczytywanie mapy…", color = Hub.TextDim)
         list.isEmpty() -> HubPanel {
             Text("Brak mapy w rozkazie", color = Hub.Text, fontWeight = FontWeight.SemiBold)
-            Text("Mapa pojawi się, gdy organizator dołączy Załącznik 3 w Builderze. Warstwy KMZ/KML z paczki możesz wysłać do ATAK poniżej.", color = Hub.TextDim, fontSize = 13.sp)
+            Text(
+                if (source.archive == null && source.pkg.opordHtmlEntry == null)
+                    "Ten rozkaz trafił do telefonu bez dokumentu. Zeskanuj kod z okna „Rozkaz przez Wi-Fi” jeszcze raz — telefon pobierze też mapę."
+                else
+                    "Mapa pojawi się, gdy organizator dołączy Załącznik 3 w Builderze. Warstwy KMZ/KML z paczki możesz wysłać do ATAK poniżej.",
+                color = Hub.TextDim, fontSize = 13.sp
+            )
         }
         else -> for (img in list) ZoomableImage(img)
+    }
+    for (d in days.filter { it.annex3 && (it.annex3Title.isNotBlank() || it.mapNotes.isNotBlank()) }) {
+        Spacer(Modifier.height(8.dp))
+        HubPanel {
+            Text("Załącznik 3. Mapa" + if (days.size > 1) " · " + d.chip else "", color = Hub.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (d.annex3Title.isNotBlank()) Text(d.annex3Title, color = Hub.Text, fontWeight = FontWeight.SemiBold)
+            if (d.mapNotes.isNotBlank()) Text(d.mapNotes, color = Hub.TextDim, fontSize = 13.sp)
+        }
     }
     val day = days.firstOrNull { it.lat != null && it.lon != null }
     if (day != null) {
@@ -300,7 +437,7 @@ private fun MapView(source: StoredPackage, days: List<OpordDay>, vm: HubViewMode
         val lon = day.lon ?: 0.0
         Spacer(Modifier.height(10.dp))
         HubPanel {
-            Text("Rejon działań", color = Hub.TextDim, fontSize = 12.sp)
+            Text(OpordColumns.AREA, color = Hub.TextDim, fontSize = 12.sp)
             Text(day.locationName.ifBlank { "Punkt zbiórki" }, color = Hub.Text, fontWeight = FontWeight.SemiBold)
             if (Mgrs.isSupported(lat, lon)) Text(Mgrs.format(lat, lon), color = Hub.Cyan, fontFamily = Mono)
             Text(Mgrs.formatLatLon(lat, lon), color = Hub.TextDim, fontFamily = Mono, fontSize = 12.sp)
@@ -316,7 +453,7 @@ private fun MapView(source: StoredPackage, days: List<OpordDay>, vm: HubViewMode
             for (o in overlays) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(o.substringAfterLast('/'), color = Hub.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    SecondaryButton("Do ATAK", Icons.Filled.CloudUpload) { vm.injectAtakFile(o, source.id) }
+                    SecondaryButton("Do ATAK", ImageVector.vectorResource(R.drawable.ic_inject_sync_cyan)) { vm.injectAtakFile(o, source.id) }
                 }
             }
         }

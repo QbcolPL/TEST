@@ -53,6 +53,17 @@ data class MeshConfig(
     fun effectiveUrl(): String? = channelUrl?.takeIf { MeshChannel.isChannelUrl(it) }
         ?: if (channelName.isNotBlank() || !pskBase64.isNullOrBlank())
             MeshChannel.buildUrl(channelName, pskBase64, region, modemPreset, hopLimit) else null
+
+    /** „72CD-6E84” for a private key: the fingerprint Builder shows after „Nowy klucz”. */
+    fun keyFingerprint(): String? = pskBase64?.trim()?.let { Codec.base64Decode(it) }?.let { MeshChannel.keyFingerprint(it) }
+
+    /** One line for the order and the cheat sheet: „LoRa EU_868 · LONG_FAST · kanał BLUFOR-MESH · klucz 72CD-6E84”. */
+    fun summaryLine(): String = listOfNotNull(
+        "LoRa " + (region ?: "?"),
+        modemPreset,
+        channelName.ifBlank { null }?.let { "kanał $it" },
+        keyFingerprint()?.let { "klucz $it" }
+    ).joinToString(" · ")
 }
 
 data class VoiceChannel(val role: String, val band: String, val frequency: String, val tone: String)

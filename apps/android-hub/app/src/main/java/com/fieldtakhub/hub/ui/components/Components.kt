@@ -1,7 +1,7 @@
 package com.fieldtakhub.hub.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,13 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Assignment
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,54 +33,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fieldtakhub.hub.R
 import com.fieldtakhub.hub.Tab
 import com.fieldtakhub.hub.ui.theme.Hub
 import com.fieldtakhub.hub.ui.theme.Mono
 
-/** Dark background with the faint tactical grid of the mockup. */
-fun Modifier.hubBackground(): Modifier = this
-    .background(Brush.verticalGradient(listOf(Hub.BackgroundTop, Hub.Background)))
-    .drawBehind {
-        val step = 28.dp.toPx()
-        var x = 0f
-        while (x < size.width) {
-            drawLine(Hub.Grid, Offset(x, 0f), Offset(x, size.height), 1f)
-            x += step
-        }
-        var y = 0f
-        while (y < size.height) {
-            drawLine(Hub.Grid, Offset(0f, y), Offset(size.width, y), 1f)
-            y += step
-        }
-    }
-
-/** Crosshair logo from the mockup header. */
+/** Dark background with the topographic lines of the graphics pack, redrawn in the app's colours. */
 @Composable
-fun TargetIcon(size: Dp = 34.dp, color: Color = Hub.Cyan) {
-    Canvas(Modifier.size(size)) {
-        val r = this.size.minDimension / 2f
-        val stroke = r * 0.12f
-        drawCircle(color, radius = r * 0.78f, style = Stroke(stroke))
-        drawCircle(color, radius = r * 0.42f, style = Stroke(stroke * 0.8f))
-        drawCircle(color, radius = r * 0.14f)
-        val c = center
-        drawLine(color, Offset(c.x, c.y - r), Offset(c.x, c.y - r * 0.6f), stroke)
-        drawLine(color, Offset(c.x, c.y + r * 0.6f), Offset(c.x, c.y + r), stroke)
-        drawLine(color, Offset(c.x - r, c.y), Offset(c.x - r * 0.6f, c.y), stroke)
-        drawLine(color, Offset(c.x + r * 0.6f, c.y), Offset(c.x + r, c.y), stroke)
-    }
+fun Modifier.hubBackground(): Modifier {
+    val topo = painterResource(R.drawable.bg_tactical_topo)
+    return this
+        .background(Hub.Background)
+        .paint(topo, sizeToIntrinsics = false, contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -103,7 +75,7 @@ fun HubHeader(onBack: (() -> Unit)? = null, modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TargetIcon(34.dp)
+        Image(painterResource(R.drawable.ic_fth_emblem), contentDescription = null, modifier = Modifier.size(38.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("FIELD TAK HUB", color = Hub.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 1.sp)
@@ -118,7 +90,7 @@ fun HubHeader(onBack: (() -> Unit)? = null, modifier: Modifier = Modifier) {
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Wstecz", tint = Hub.Cyan)
+                Icon(ImageVector.vectorResource(R.drawable.ic_back_chevron), contentDescription = "Wstecz", tint = Hub.Cyan, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -348,10 +320,13 @@ fun HubBottomBar(tab: Tab, opordEnabled: Boolean, onSelect: (Tab) -> Unit) {
             .navigationBarsPadding()
     ) {
         Row(Modifier.fillMaxWidth().height(64.dp)) {
-            NavItem(Tab.SCANNER, "SKANER", Icons.Filled.QrCodeScanner, tab, true, onSelect)
-            NavItem(Tab.PACKAGES, "PACZKI", Icons.Filled.Inventory2, tab, true, onSelect)
-            NavItem(Tab.OPORD, "OPORD", if (opordEnabled) Icons.AutoMirrored.Filled.Assignment else Icons.Filled.Lock, tab, opordEnabled, onSelect)
-            NavItem(Tab.CHEATSHEET, "ŚCIĄGA", Icons.Filled.Settings, tab, true, onSelect)
+            NavItem(Tab.SCANNER, "SKANER", R.drawable.ic_nav_scanner_active, R.drawable.ic_nav_scanner_inactive, tab, true, onSelect)
+            NavItem(Tab.PACKAGES, "PACZKI", R.drawable.ic_nav_packages_active, R.drawable.ic_nav_packages_inactive, tab, true, onSelect)
+            NavItem(
+                Tab.OPORD, "OPORD", R.drawable.ic_nav_opord_active,
+                if (opordEnabled) R.drawable.ic_nav_opord_inactive else R.drawable.ic_lock_opord, tab, opordEnabled, onSelect
+            )
+            NavItem(Tab.CHEATSHEET, "ŚCIĄGA", R.drawable.ic_nav_cheatsheet_active, R.drawable.ic_nav_cheatsheet_inactive, tab, true, onSelect)
         }
     }
 }
@@ -360,7 +335,8 @@ fun HubBottomBar(tab: Tab, opordEnabled: Boolean, onSelect: (Tab) -> Unit) {
 private fun RowScope.NavItem(
     target: Tab,
     label: String,
-    icon: ImageVector,
+    activeIcon: Int,
+    inactiveIcon: Int,
     current: Tab,
     enabled: Boolean,
     onSelect: (Tab) -> Unit
@@ -382,7 +358,11 @@ private fun RowScope.NavItem(
             .padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(26.dp))
+        // Pack icons keep their own colours: cyan when selected, grey otherwise, the amber lock while there is no order.
+        Icon(
+            ImageVector.vectorResource(if (selected) activeIcon else inactiveIcon),
+            contentDescription = label, tint = Color.Unspecified, modifier = Modifier.size(26.dp)
+        )
         Spacer(Modifier.height(2.dp))
         Text(label, color = color, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, letterSpacing = 0.6.sp)
     }

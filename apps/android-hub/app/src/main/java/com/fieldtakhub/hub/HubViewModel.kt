@@ -19,8 +19,11 @@ import com.fieldtakhub.hub.core.FtakParser
 import com.fieldtakhub.hub.core.HubPackage
 import com.fieldtakhub.hub.core.Hex
 import com.fieldtakhub.hub.core.Iso
+import com.fieldtakhub.hub.core.Json
 import com.fieldtakhub.hub.core.MeshChannel
 import com.fieldtakhub.hub.core.Mgrs
+import com.fieldtakhub.hub.core.NetRules
+import com.fieldtakhub.hub.core.OpordParser
 import com.fieldtakhub.hub.core.ProvisionDescriptor
 import com.fieldtakhub.hub.core.QrParser
 import com.fieldtakhub.hub.core.QrPayload
@@ -121,7 +124,7 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         if (tab == Tab.OPORD && _state.value.opordSource == null) {
             notify(
                 "OPORD jeszcze niedostępny",
-                "Rozkaz pojawi się po imporcie paczki, która go zawiera, albo pliku OPORD (w Builderze: kod „OPORD (LAN)” lub plik opord.json)."
+                "Rozkaz pojawi się po imporcie paczki strony, która go zawiera, kodu z okna „Rozkaz przez Wi-Fi” w Builderze albo pliku opord.json."
             )
             return
         }
@@ -298,7 +301,8 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
             is QrPayload.Download ->
                 if (p.wifi != null) startWifiImport(p) else runImport("Pobieranie paczki") { importDownload(p, null) }
             is QrPayload.OpordLink -> runImport("Pobieranie rozkazu OPORD") {
-                importJson(Downloader.fetchText(p.jsonUrl), "Builder LAN — OPORD")
+                val text = Downloader.fetchText(p.jsonUrl)
+                importJson(text, "Builder — rozkaz przez Wi-Fi", fetchOpordDocument(p.htmlUrl, null, text))
             }
             is QrPayload.OfflineConfig -> runImport("Import ustawień z kodu QR") { importJson(p.json, "Kod QR offline") }
             is QrPayload.LegacyPoster -> handleLegacyPoster(p)
@@ -323,7 +327,10 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
                 val text = buildString {
                     append("Kanał: ").append(ch?.name?.ifBlank { "(domyślny)" } ?: "?")
                     lora?.let { append("\nRadio: ").append(MeshChannel.REGIONS[it.region] ?: it.region).append(" · ").append(MeshChannel.PRESETS[it.modemPreset] ?: it.modemPreset) }
-                    ch?.let { append("\nKlucz: ").append(MeshChannel.describePsk(it.psk)) }
+                    ch?.let { c ->
+                        append("\nKlucz: ").append(MeshChannel.describePsk(c.psk))
+                        MeshChannel.keyFingerprint(c.psk)?.let { append(" · odcisk ").append(it) }
+                    }
                     append("\n\nMeshtastic poprosi o potwierdzenie zmiany kanałów.")
                 }
                 notify(
@@ -402,15 +409,21 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
             com.fieldtakhub.hub.core.NetRules.isPrivateHost(host) -> "Sieć lokalna ($host)"
             else -> "Internet ($host)"
         }
-        finishImport(res.file, res.sha256, source + if (d.sha256 != null) " · suma zgodna z QR" else "", res.fileName ?: d.label)
+        finishImport(
+            res.file, res.sha256, source + if (d.sha256 != null) " · suma zgodna z QR" else "", res.fileName ?: d.label,
+            documentUrl = NetRules.opordHtmlUrl(d.url), network = network
+        )
     }
 
-    private suspend fun finishImport(file: File, sha: String, source: String, fileName: String?) {
+    private suspend fun finishImport(
+        file: File, sha: String, source: String, fileName: String?,
+        documentUrl: String? = null, network: Network? = null
+    ) {
         val first = withContext(Dispatchers.IO) { file.inputStream().use { s -> var c: Int; do { c = s.read() } while (c == ' '.code || c == '\n'.code || c == '\r'.code || c == '\t'.code || c == 0xEF || c == 0xBB || c == 0xBF); c } }
         if (first == '{'.code) {
             val text = withContext(Dispatchers.IO) { file.readText(Charsets.UTF_8) }
             file.delete()
-            importJson(text, source)
+            importJson(text, source, fetchOpordDocument(documentUrl, network, text))
             return
         }
         busy("Sprawdzanie paczki", "Weryfikacja podpisu i zawartości")
@@ -460,11 +473,24 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         afterImport(stored)
     }
 
-    private suspend fun importJson(text: String, source: String) {
+    private suspend fun importJson(text: String, source: String, document: String? = null) {
         val pkg = withContext(Dispatchers.Default) { FtakParser.fromJsonText(text) }
         val sha = Hex.encode(Codec.sha256(text.toByteArray(Charsets.UTF_8)))
-        val stored = withContext(Dispatchers.IO) { store.storeJson(text, pkg, sha, source) }
+        val stored = withContext(Dispatchers.IO) { store.storeJson(text, pkg, sha, source, document) }
         afterImport(stored)
+    }
+
+    /**
+     * Builder's „Rozkaz przez Wi-Fi” serves the order also as opord.html: the full document with the Annex 3 map.
+     * Fetched only for an order; when it cannot be fetched the order is imported without it.
+     */
+    private suspend fun fetchOpordDocument(url: String?, network: Network?, json: String): String? {
+        if (url == null) return null
+        val isOrder = runCatching { OpordParser.looksLikeOpord(Json.parseObject(json)) }.getOrDefault(false)
+        if (!isOrder) return null
+        busy("Pobieranie rozkazu OPORD", "Dokument i mapa (Załącznik 3)")
+        return runCatching { Downloader.fetchText(url, network, maxBytes = 24 * 1024 * 1024) }.getOrNull()
+            ?.takeIf { it.contains("<html", ignoreCase = true) }
     }
 
     private fun readApkInfos(file: File, pkg: HubPackage): List<ApkInfo> {

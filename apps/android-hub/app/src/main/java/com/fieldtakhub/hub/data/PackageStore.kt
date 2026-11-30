@@ -41,6 +41,8 @@ data class StoredPackage(
         const val ARCHIVE = "package.ftak"
         const val CONTENT = "content.json"
         const val META = "entry.json"
+        /** opord.html next to an order imported alone (code „Rozkaz przez Wi-Fi”): the full document with the Annex 3 map. */
+        const val DOCUMENT = "opord.html"
     }
 }
 
@@ -82,14 +84,18 @@ class PackageStore(context: Context) {
         return stored
     }
 
-    fun storeJson(text: String, pkg: HubPackage, sha256: String, source: String): StoredPackage {
+    fun storeJson(text: String, pkg: HubPackage, sha256: String, source: String, document: String? = null): StoredPackage {
         val id = idFor(pkg)
         val dir = File(root, id)
         dir.deleteRecursively()
         dir.mkdirs()
         val content = File(dir, StoredPackage.CONTENT)
         content.writeText(text, Charsets.UTF_8)
-        val stored = StoredPackage(id, dir, pkg, System.currentTimeMillis(), sha256, content.length(), source, null, emptyList())
+        val withDocument = if (document.isNullOrBlank()) pkg else {
+            File(dir, StoredPackage.DOCUMENT).writeText(document, Charsets.UTF_8)
+            pkg.copy(opordHtmlEntry = StoredPackage.DOCUMENT)
+        }
+        val stored = StoredPackage(id, dir, withDocument, System.currentTimeMillis(), sha256, content.length(), source, null, emptyList())
         writeMeta(stored)
         return stored
     }
@@ -120,8 +126,12 @@ class PackageStore(context: Context) {
         return dest
     }
 
-    fun readText(stored: StoredPackage, entry: String): String? = stored.archive?.let { f ->
-        FtakArchive(f).use { it.text(entry) }
+    fun readText(stored: StoredPackage, entry: String): String? {
+        val archive = stored.archive
+        if (archive != null) return FtakArchive(archive).use { it.text(entry) }
+        // An order imported alone keeps its document as a plain file; only that one name is ever read.
+        if (entry != StoredPackage.DOCUMENT) return null
+        return File(stored.dir, StoredPackage.DOCUMENT).takeIf { it.isFile }?.readText(Charsets.UTF_8)
     }
 
     private fun writeMeta(s: StoredPackage) {
@@ -154,7 +164,9 @@ class PackageStore(context: Context) {
         val content = File(dir, StoredPackage.CONTENT)
         val parsed = when {
             archive.isFile -> FtakParser.inspect(archive, verify = false)
-            content.isFile -> FtakParser.fromJsonText(content.readText(Charsets.UTF_8))
+            content.isFile -> FtakParser.fromJsonText(content.readText(Charsets.UTF_8)).let {
+                if (File(dir, StoredPackage.DOCUMENT).isFile) it.copy(opordHtmlEntry = StoredPackage.DOCUMENT) else it
+            }
             else -> null
         }
         parsed?.let { pkg ->

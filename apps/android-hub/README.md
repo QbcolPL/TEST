@@ -9,8 +9,8 @@ Nowa aplikacja telefonu gracza. Zastępuje makietę z `apps/mobile`.
 | Onboarding (pierwsze uruchomienie, potem ŚCIĄGA → Uprawnienia) | 5 uprawnień z wyjaśnieniem, do czego służy każde; aktywny profil |
 | SKANER | QR z aparatu, plik `.ftak`, obraz z kodem, wklejony link; status ATAK / Meshtastic / serwera OTS; callsign z edytowalnym skrótem Meshtastic; „Wstrzyknij do ATAK + Meshtastic” |
 | PACZKI | menedżer paczek: lista, aktywacja, szczegóły, usuwanie, udostępnianie przez hotspot Wi-Fi, przez tę samą sieć albo plikiem |
-| OPORD | aktywny dopiero po imporcie rozkazu; SOS MGRS (SMS do organizatora), zakładki dni, tabela częstotliwości, mapa z Załącznika 3 |
-| ŚCIĄGA | numer organizatora, częstotliwości, hasła i kryptonimy, moje ustawienia |
+| OPORD | aktywny dopiero po imporcie rozkazu; SOS MGRS (SMS do organizatora), zakładki dni (otwiera się dzisiejszy), rozdziały 1–5 i załączniki jak na wydruku z Buildera, kanały dnia, SARNEG, mapa z Załącznika 3 |
+| ŚCIĄGA | numer organizatora, kanały i hasła dnia dzisiejszego, odcisk klucza kanału, moje ustawienia |
 
 ## Zgodność z Builderem
 
@@ -21,12 +21,18 @@ Aplikacja czyta wszystko, co dziś produkuje Builder:
   jest odrzucana; paczka bez podpisu ze starszego Buildera — „BEZ PODPISU”),
 - **FTAK v2 podpisana** — `META-INF/fieldtak.json`, sumy SHA-256 i podpis Ed25519,
 - **FTAK v2.4 frakcja** — `manifest.json` + `source/tactical_config.json`,
+- **rozkaz OPORD** — `opord.json` z paczki albo z kodu „Rozkaz przez Wi-Fi” (razem z dokumentem `.html` i mapą),
+  w układzie wydruku z Buildera (opis: `docs/ANDROID_ETAP1.md`),
 - kody QR: `fieldtak://provision?url=` (LAN), `fieldtak://provision?packageUrl=&sha256=` (chmura, Dysk Google), `http://IP:8766/deploy/…ftak`, `http://IP:8766/opord/…html`, „QR offline (JSON)”, kody z plakatów v2.4, linki `tak://…/enroll` i kanały `meshtastic.org/e/#`.
 
 Pierwsza podpisana paczka wydarzenia i strony zapamiętuje klucz organizatora; paczka tego wydarzenia i strony podpisana
 innym kluczem albo bez podpisu wymaga potwierdzenia. Format i reguły: `docs/FTAK_FORMAT.md`.
 
 Logika formatów jest w `app/src/main/java/com/fieldtakhub/hub/core` (czysty Kotlin, bez Androida) i ma testy w `app/src/test`.
+Test `OpordTest.labelsAreBuildersOwn` sprawdza, że nazwy punktów rozkazu na telefonie są te same co w Builderze.
+
+Grafiki (ikona aplikacji, emblemat, ikony, tło) pochodzą z paczki „Field TAK Hub UI Assets Pack”, w kolorach aplikacji
+(`ui/theme/Theme.kt`); które i dlaczego — `docs/ANDROID_ETAP1.md`.
 
 ## Budowanie
 

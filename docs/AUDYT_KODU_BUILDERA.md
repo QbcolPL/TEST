@@ -69,6 +69,8 @@ Poprawka: klucz sprawdzany **przed** otwarciem portu (16 B lub 32 B, poprawny Ba
 
 Ograniczenie (📋): ta ścieżka nadal nie odczytuje potwierdzeń z płytki (pakietów `FromRadio`/Routing ACK), więc nie wiadomo na pewno, czy płytka zapisała ustawienia. Pełna weryfikacja wymaga odczytu odpowiedzi protobuf i testu na prawdziwym sprzęcie.
 
+Aktualizacja: od etapu 1 programatora płytek USB (`docs/BUILDER_PROGRAMATOR_USB_ETAP1.md`) programator odczytuje ustawienia płytki (`want_config`) przed zapisem i po restarcie i porównuje je ze stroną. Do sprawdzenia zostaje praca z prawdziwymi płytkami.
+
 ### S5 — Średnie — martwa refleksja w mapie ✅
 
 `BuilderCoreSidebarAndProjectEngine.cs:2432–2459` szukał przez refleksję metod `OpordBuilderManager.GetExtractedMapData` i `ExtractMapData`, których nie ma w kodzie — gałąź nigdy się nie wykonywała. Usunięta, zachowanie bez zmian.
