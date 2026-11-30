@@ -117,6 +117,10 @@ Podpis jest w samej paczce, więc działa tak samo przy każdej drodze do telefo
 - Wi-Fi z komputera organizatora — `http://<IP>:8766/deploy/<losowy token>.ftak`; kod może też zawierać sieć Wi-Fi
   (`wifiSsid`, `wifiPass`, `wifiSec`).
 
+Sam rozkaz OPORD strony (bez paczki i bez podpisu) idzie przez ten sam serwer, z tym samym tokenem strony:
+`http://<IP>:8766/opord/<token>.html` (przeglądarka) i `.json` (telefon zapisuje go jako rozkaz). Z siecią Wi-Fi kod
+rozkazu to `fieldtak://provision?packageUrl=<adres .json>&wifiSsid=…`, jak kod paczki.
+
 ## Starsze formaty (telefon je czyta, Builder ich już nie tworzy)
 
 - **`.ftak` v2** — `META-INF/fieldtak.json`, pliki w `payload/`, ten sam podpis co wyżej (Builder 2.x).
@@ -125,4 +129,3 @@ Podpis jest w samej paczce, więc działa tak samo przy każdej drodze do telefo
 - **„QR offline”** — `config.json` v3.0 jako JSON w kodzie QR, bez plików; bez podpisu.
 - **`fieldtak://provision?url=`** — deskryptor paczki w sieci lokalnej (Builder 2.x),
   `schemas/provision-descriptor-v1.schema.json`.
-- **`opord.json`** z linku OPORD Buildera — sam rozkaz.

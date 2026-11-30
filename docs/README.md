@@ -24,6 +24,8 @@ Generator OPORD:
 
 1. [Etap 1](BUILDER_OPORD_ETAP1.md) — rozkazy w pliku projektu `.fthproj`, nowy ekran z dniami i spisem rozkazu,
    teksty przykładowe i rozkaz do wysłania bez ukrytych wzorów.
+2. [Etap 2](BUILDER_OPORD_ETAP2.md) — rozkaz przez Wi-Fi na serwerze paczek, pod adresem z tokenem strony; bez osobnego
+   serwera `:8769`.
 
 Generator map:
 

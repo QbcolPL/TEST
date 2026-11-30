@@ -36,7 +36,8 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
   `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`, przeciąganie plików —
   `Services/SourceDropView.cs` (reguły: `Services/Shell/SourceDropSpec.cs`, kopiowanie: `Services/SourceDropCopier.cs`).
 - Ekran rozkazu OPORD — `Services/OpordView*.cs` (reguły: `Services/Shell/OpordScreenSpec.cs`, `Services/OpordSamples.cs`;
-  rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord i paczka: `Services/OpordExport.cs`).
+  rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord i paczka: `Services/OpordExport.cs`;
+  rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
   stan projektu, ekran rozkazu OPORD.
 - Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).

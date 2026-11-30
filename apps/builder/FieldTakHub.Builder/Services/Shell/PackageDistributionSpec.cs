@@ -374,6 +374,38 @@ internal static class WifiServerSpec
         "http://" + host + ":" + port.ToString(CultureInfo.InvariantCulture) + "/deploy/" + token + ".ftak";
 
     /// <summary>
+    /// Adres rozkazu OPORD strony (etap 2 modułu OPORD): ten sam token co adres paczki strony. „.html” — rozkaz
+    /// w przeglądarce, „.json” — telefon zapisuje sam rozkaz, bez paczki.
+    /// </summary>
+    public static string OpordUrl(string host, int port, string token, bool json = false) =>
+        "http://" + host + ":" + port.ToString(CultureInfo.InvariantCulture) + "/opord/" + token + (json ? ".json" : ".html");
+
+    /// <summary>
+    /// Żądanie rozkazu: „/opord/&lt;token&gt;.html” albo „.json”. Null — to nie adres rozkazu z tokenem strony, np. dawny
+    /// adres z nazwą strony („/opord/BLUFOR.html”), pod którym osobny serwer :8769 dawał rozkaz każdemu w tej sieci.
+    /// </summary>
+    public static (string Token, bool Json)? OpordRequest(string? path)
+    {
+        const string prefix = "/opord/";
+        if (string.IsNullOrEmpty(path) || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        string name = path.Substring(prefix.Length);
+        bool json = name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+        if (!json && !name.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) return null;
+        string token = name.Substring(0, name.Length - 5);
+        return LanShareTokens.IsWellFormed(token) ? (token, json) : null;
+    }
+
+    /// <summary>
+    /// Kod QR rozkazu. Z siecią Wi-Fi z okna „Rozdaj paczkę” — link Field TAK (jak kod paczki): telefon sam połączy się
+    /// z siecią i pobierze rozkaz (.json). Bez sieci — zwykły adres strony rozkazu: aplikacja zapisze rozkaz, a aparat
+    /// telefonu otworzy go w przeglądarce.
+    /// </summary>
+    public static string OpordCode(string host, int port, string token, string? label, WifiNetwork? network) =>
+        network != null && !string.IsNullOrWhiteSpace(network.Ssid)
+            ? ProvisionLinkSpec.Build(OpordUrl(host, port, token, json: true), label, network)
+            : OpordUrl(host, port, token);
+
+    /// <summary>
     /// Adres do kodu na plakacie: bieżący adres LAN komputera, a bez sieci — adres Hotspotu mobilnego Windows,
     /// gdy kod ma nazwę sieci (telefon dołączy do hotspotu i w razie czego połączy się z jego bramą, czyli z laptopem).
     /// Null — kodu nie da się zrobić.

@@ -54,7 +54,7 @@ Legenda statusu: ✅ naprawione w tej paczce · 📋 do refaktoryzacji (plan w s
 
 - Serwery `:8766` (`BuilderUiSimplifier.cs:707`) i `:8769` (`BuilderLocalizationAndOpordEngine.cs:1703`) wywoływały `GeneratePrintableOpordHtml` w wątku serwera. Ta metoda czyta kontrolki WPF — np. `GetEventNameFromWindow` sięga po `TextBox.Text` (`TacticalConfigPanel.cs:1938`) — a WPF rzuca `InvalidOperationException` przy dostępie z innego wątku. Pusty `catch` zamieniał to w zerwane połączenie.
 - Dodatkowo serwer `:8769` przy nieznanej stronie wydawał OPORD aktywnej strony, a `GetOrCreateModel` modyfikował słownik modeli z wątku serwera.
-- Poprawka: `OpordBuilderManager.BuildOpordLanPayloadOnUiThread` buduje treść w wątku interfejsu (Dispatcher); wybór strony też odbywa się w wątku interfejsu; nieznana strona daje `404`.
+- Poprawka: `OpordBuilderManager.BuildOpordLanPayloadOnUiThread` (od etapu 2 modułu OPORD — `OpordWifi.Payload`) buduje treść w wątku interfejsu (Dispatcher); wybór strony też odbywa się w wątku interfejsu; nieznana strona daje `404`.
 
 ### S4 — Wysokie — programator USB Meshtastic ✅ (częściowo 📋)
 
@@ -98,7 +98,7 @@ Ograniczenie (📋): ta ścieżka nadal nie odczytuje potwierdzeń z płytki (pa
 | Duplikaty modeli | strona: `FactionProfileModel`, `CleanFactionProfileModel`, `V34FactionSnapshot`; kanał głosowy: `VoiceChannelModel`, `CleanVoiceChannelItem`, `V34FactionVoiceChannelRow`, `OpordManualChannelItem` |
 | Duplikaty pomocników | wybór IP ×3 (✅ ujednolicone), `GetAllVisualDescendants` ×2, `IsDescendantOf` ×2, `SanitizeFileName` ×2 |
 | Formaty paczek | trzy formaty i trzy silniki zapisu: v2 podpisany Ed25519 (`FtakPackageBuilder.cs:148–175`, `META-INF/fieldtak.json`), v2.4 (`TacticalConfigPanel.cs:2054–2092`, `manifest.json` + `source/`), v3.0 (`BuilderUiSimplifier.cs:463–466`, `config.json` + `opord.json`/`opord.html`) |
-| Serwery HTTP | trzy: `:8765` v2 (token, ważność, limit pobrań — najlepszy), `:8766` v3.0 i `:8769` OPORD (ręczny HTTP na `TcpListener`, bez uwierzytelnienia) |
+| Serwery HTTP | trzy: `:8765` v2 (token, ważność, limit pobrań — najlepszy), `:8766` v3.0 i `:8769` OPORD (ręczny HTTP na `TcpListener`, bez uwierzytelnienia) — ✅ etap 2 modułu OPORD: bez `:8769`, rozkaz przez `:8766` z tokenem strony |
 | Inne | P/Invoke `kernel32` zamiast `System.IO.Ports`; 3 × `async void`; 3 osobne `HttpClient`, jeden z podrobionym User-Agentem Chrome (`GeoportalLidarEngine.cs:1112`); numery wersji rozjechane: projekt 2.3.0, User-Agent 2.2.0-rc1, schemat 3.0, teksty „2.4”, klasy „V34” |
 | Testy | 22 testy, głównie silnik v2 i drobne funkcje; zero testów v3.0, serwerów LAN, USB i OPORD. ✅ dodano 6 testów do poprawek z audytu; ✅ OPORD — `OpordStage1Tests` |
 
@@ -126,7 +126,7 @@ Poprawki leżą w `_fth_patch/files` i nakłada je `FTH_BUILD_ALL_IN_ONE.bat` (s
 | `Services/QrService.cs` | lokalne kody QR: `DrawQr` (plakaty), `CreateImageSource` (okna), `CreateDataFitting` (dobór korekcji Q→M→L) |
 | `Services/LanNetwork.cs` *(nowy)* | `LanAddressHelper` (hotspot Windows 192.168.137.1 → Wi-Fi z bramą → Ethernet; pomija karty wirtualne i VPN; ostrzeżenie zamiast cichego 127.0.0.1) i `LanHttp` (dokładny routing, odpowiedź 404) |
 | `Services/BuilderUiSimplifier.cs` | serwer `:8766` bez wycieku cudzych paczek, OPORD w wątku UI, lokalny QR, ostrzeżenie o braku sieci |
-| `Services/BuilderLocalizationAndOpordEngine.cs` | serwer `:8769`: dokładne dopasowanie strony, budowa OPORD w wątku UI, wspólny wybór IP |
+| `Services/BuilderLocalizationAndOpordEngine.cs` | serwer `:8769`: dokładne dopasowanie strony, budowa OPORD w wątku UI, wspólny wybór IP (✅ serwer usunięty w etapie 2 modułu OPORD) |
 | `Services/BuilderLocalizationAndOpordEngine.UiPart.cs` | lokalny QR OPORD, ostrzeżenie o braku sieci |
 | `Services/GeoportalLidarEngine.cs` | prawdziwy QR w oknie wsparcia, usunięta atrapa |
 | `Services/TacticalConfigPanel.cs` | prawdziwy QR na plakacie A4 i w `QR_*.png`, usunięta atrapa |

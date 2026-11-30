@@ -338,8 +338,8 @@ namespace FieldTakHub.Builder.Services
             actions.Children.Add(print);
 
             var wifi = Button("SecondaryButton", "📡 " + T("Udostępnij przez Wi-Fi", "Share over Wi-Fi"),
-                T("Kod QR z adresem rozkazu w sieci Wi-Fi — telefon z Field TAK Hub pobiera rozkaz bez paczki.",
-                  "A QR code with the order's address on the Wi-Fi network — a phone with Field TAK Hub downloads the order without a package."));
+                T("Kod QR rozkazu tej strony na serwerze Wi-Fi Buildera (adres z tokenem strony, jak kod paczki) — telefon z Field TAK Hub pobiera rozkaz bez paczki.",
+                  "A QR code of this side's order on Builder's Wi-Fi server (an address with the side token, like the package code) — a phone with Field TAK Hub downloads the order without a package."));
             wifi.Padding = new Thickness(12, 7, 12, 7);
             wifi.Margin = new Thickness(0, 0, 6, 4);
             wifi.Click += (s, e) => ShowWifiShare(_win, Side);

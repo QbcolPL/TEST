@@ -702,7 +702,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         // =========================================================================
-        // 4. LOKALNY SERWER HTTP WI-FI (:8766) DLA PACZEK .FTAK ORAZ OPORD
+        // 4. LOKALNY SERWER HTTP WI-FI (:8766): PACZKI .FTAK I ROZKAZY OPORD STRON (ADRESY Z TOKENEM STRONY)
         // =========================================================================
         /// <summary>Pobrania paczek przez Wi-Fi od uruchomienia Buildera, osobno dla każdej strony (okno „Rozdaj paczkę”).</summary>
         private static readonly ConcurrentDictionary<string, int> DownloadsByFaction = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -816,34 +816,21 @@ namespace FieldTakHub.Builder.Services
 
                     string path = LanHttp.DecodeRequestPath(reqLine);
 
-                    // Sam rozkaz OPORD przez Wi-Fi / LAN: /opord/<token>.html lub .json. Token strony jest losowy —
-                    // wcześniej w adresie była nazwa strony, więc każdy w tej samej sieci mógł pobrać rozkaz przeciwnika.
+                    // Rozkaz OPORD strony (etap 2 modułu OPORD): /opord/<token>.html albo .json — ten sam token co adres
+                    // paczki strony. Rozkaz idzie także do strony bez zbudowanej paczki (udostępnia go ekran rozkazu); token
+                    // sprawdza OpordWifi na bieżącej liście stron, w wątku interfejsu. Adres z nazwą strony daje 404 —
+                    // dawny serwer :8769 wydawał po nazwie rozkaz każdej strony każdemu w tej samej sieci.
                     if (path.StartsWith("/opord/", StringComparison.OrdinalIgnoreCase))
                     {
-                        string? requestedToken = LanHttp.ResourceName(path, "/opord/", ".html", ".json");
-                        string? facKey = null;
-                        if (requestedToken != null && LanTokens.TryResolve(requestedToken, out string tokenFaction) &&
-                            ServedFtakPathsByFaction.ContainsKey(tokenFaction))
-                        {
-                            facKey = tokenFaction;
-                        }
-                        if (facKey == null)
+                        var opord = Shell.WifiServerSpec.OpordRequest(path);
+                        var payload = opord == null ? null : OpordWifi.Payload(_lastWinRef, opord.Value.Token, opord.Value.Json);
+                        if (payload == null)
                         {
                             LanHttp.WritePlainResponse(stream, "404 Not Found", "Nieznany adres rozkazu OPORD: " + path);
                             return;
                         }
 
-                        bool isJson = path.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
-                        var (opBytes, cType) = OpordBuilderManager.BuildOpordLanPayloadOnUiThread(_lastWinRef, facKey, isJson);
-                        string opHdr =
-                            "HTTP/1.1 200 OK\r\n" +
-                            "Content-Type: " + cType + "\r\n" +
-                            "Content-Length: " + opBytes.Length + "\r\n" +
-                            "Connection: close\r\n\r\n";
-                        byte[] opHdrBytes = Encoding.UTF8.GetBytes(opHdr);
-                        stream.Write(opHdrBytes, 0, opHdrBytes.Length);
-                        stream.Write(opBytes, 0, opBytes.Length);
-                        stream.Flush();
+                        LanHttp.WriteOrderResponse(stream, payload.Value.ContentType, payload.Value.Body);
                         return;
                     }
 

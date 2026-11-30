@@ -24,6 +24,8 @@
 - Paczka strony zawiera klucz kanału Meshtastic tej strony — rozdawaj ją tylko jej graczom.
 - Adres paczki w sieci Wi-Fi (`/deploy/<token>.ftak`) zawiera losowy token; plakat z kodem Wi-Fi działa tylko wtedy,
   gdy w dniu gry Builder ma włączony serwer w tej samej sieci.
+- Rozkaz OPORD strony przez Wi-Fi (`/opord/<token>.html`) ma ten sam token co adres paczki strony — rozkazu
+  przeciwnika nie da się pobrać po nazwie strony. Kod rozkazu rozdawaj tak jak kod paczki: tylko graczom tej strony.
 - Link z chmury traktuj jak klucz: każdy, kto go ma, pobierze paczkę.
 
 ## Zgłaszanie problemów

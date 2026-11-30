@@ -102,9 +102,38 @@ internal static class LanAddressHelper
     }
 }
 
-/// <summary>Wspólne drobiazgi prostych serwerów HTTP Buildera (paczki :8766, OPORD :8769).</summary>
+/// <summary>Wspólne drobiazgi serwera HTTP Buildera (paczki i rozkazy OPORD stron, :8766).</summary>
 internal static class LanHttp
 {
+    /// <summary>
+    /// Strona rozkazu ma tylko własny styl, przycisk „Drukuj” i obraz mapy w treści (data:) — przeglądarka nie wczyta
+    /// niczego z innych serwerów, więc adres z tokenem strony nigdzie nie wychodzi.
+    /// </summary>
+    public const string OrderContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:";
+
+    /// <summary>
+    /// Rozkaz OPORD strony (strona do przeglądarki albo JSON dla telefonu). Bez zapisu w pamięci podręcznej przeglądarki
+    /// (rozkaz się zmienia i jest tylko dla jednej strony), bez nagłówka Referer przy linkach z rozkazu (adres ma token)
+    /// i bez wczytywania czegokolwiek spoza samej strony.
+    /// </summary>
+    public static void WriteOrderResponse(Stream stream, string contentType, byte[] body)
+    {
+        body ??= Array.Empty<byte>();
+        string headers =
+            "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: " + contentType + "\r\n" +
+            "Content-Length: " + body.Length + "\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "X-Content-Type-Options: nosniff\r\n" +
+            "Referrer-Policy: no-referrer\r\n" +
+            "Content-Security-Policy: " + OrderContentSecurityPolicy + "\r\n" +
+            "Connection: close\r\n\r\n";
+        byte[] head = Encoding.ASCII.GetBytes(headers);
+        stream.Write(head, 0, head.Length);
+        stream.Write(body, 0, body.Length);
+        stream.Flush();
+    }
+
     /// <summary>Krótka odpowiedź tekstowa (np. 404), zamiast zrywania połączenia bez słowa.</summary>
     public static void WritePlainResponse(Stream stream, string status, string message)
     {

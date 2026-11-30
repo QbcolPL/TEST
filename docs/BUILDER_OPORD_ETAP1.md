@@ -140,7 +140,8 @@ i czytał okno z niewłaściwego wątku):
 
 ## Na później
 
-- Etap 2: rozkaz przez Wi-Fi przez zabezpieczony serwer paczek `:8766` zamiast osobnego `:8769`.
+- ✅ Etap 2: rozkaz przez Wi-Fi przez zabezpieczony serwer paczek `:8766` zamiast osobnego `:8769` —
+  `docs/BUILDER_OPORD_ETAP2.md`.
 - Etap 3: podział `BuilderLocalizationAndOpordEngine.cs` (tłumaczenia, SARNEG, pogoda, modele rozkazu, serwer LAN).
 
 ## Kod

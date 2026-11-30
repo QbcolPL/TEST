@@ -1,5 +1,18 @@
 # Zmiany
 
+## Builder — generator OPORD, etap 2: rozkaz przez Wi-Fi z tokenem strony
+
+- „📡 Udostępnij przez Wi-Fi” na ekranie rozkazu korzysta z serwera paczek (`:8766`) i adresu z losowym tokenem
+  strony — tym samym co adres paczki. Osobny serwer `:8769`, który wydawał rozkaz każdej strony po jej nazwie każdemu
+  w tej samej sieci, zniknął; dawne kody z nazwą strony już nie działają.
+- Rozkaz idzie także do strony bez zbudowanej paczki. Po zmianie nazwy strony kod dalej działa, a „🔄 Nowy adres”
+  w oknie „Rozdaj paczkę” unieważnia stare kody strony.
+- Z siecią Wi-Fi wpisaną w oknie „Rozdaj paczkę” kod rozkazu łączy telefon z siecią jak kod paczki; bez niej to adres
+  strony rozkazu (aplikacja albo przeglądarka). Aplikacja na telefon bez zmian.
+- Okno rozkazu przez Wi-Fi: stan serwera z włączaniem i wyłączaniem, „🌐 Otwórz w przeglądarce”, liczba pobrań.
+  Rozkaz nie zostaje w pamięci podręcznej przeglądarki, a jego strona nie wczytuje niczego z innych serwerów.
+- Opis: `docs/BUILDER_OPORD_ETAP2.md`.
+
 ## Builder — generator OPORD, etap 1: rozkaz w pliku projektu i nowy ekran
 
 - Rozkazy wszystkich stron zapisują się w pliku projektu `.fthproj` (Ctrl+S) i w autozapisie, razem z obrazami map

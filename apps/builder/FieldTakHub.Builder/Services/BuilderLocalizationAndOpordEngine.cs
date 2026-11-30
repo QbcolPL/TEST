@@ -7,7 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -969,18 +968,13 @@ namespace FieldTakHub.Builder.Services
     }
 
     // =========================================================================
-    // 5. ROZKAZY STRON: MODELE W PAMIĘCI, NOWE DNI, WZORY PL/EN I SERWER LAN OPORD
+    // 5. ROZKAZY STRON: MODELE W PAMIĘCI, NOWE DNI I WZORY PL/EN (WI-FI — OpordWifi, SERWER PACZEK :8766)
     //    Zapis do pliku projektu — OpordProjectStore, wydruk i Discord — OpordExport, ekran — OpordView.
     // =========================================================================
     internal static partial class OpordBuilderManager
     {
         private static readonly Dictionary<string, OpordParagraphModel> ModelsByFaction = new Dictionary<string, OpordParagraphModel>(StringComparer.OrdinalIgnoreCase);
         private static string _activeOpordFaction = "BLUFOR";
-
-        private static TcpListener _opordLanListener;
-        private static volatile bool _opordLanServerRunning;
-        private static int _opordLanPort = 8769;
-        private static Window _lastActiveWindowRef;
 
         public static readonly (string RoleName, string Mode, string Description)[] DefaultMilsimRolesCatalog = new[]
         {
@@ -996,7 +990,7 @@ namespace FieldTakHub.Builder.Services
             ("Czujka", "Przechodnie", "Przewodzi podczas marszu, koryguje trasę, szuka przejścia, wypatruje zagrożenia z przodu.")
         };
 
-        /// <summary>Strona, której rozkaz jest na ekranie. Serwer LAN wydaje go dla adresu bez nazwy strony.</summary>
+        /// <summary>Strona, której rozkaz jest na ekranie.</summary>
         internal static string ActiveOpordFactionName
         {
             get => _activeOpordFaction;
@@ -1004,11 +998,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>Ekran „Rozkaz OPORD” — jeden na okno. Pasek boczny i dawny wtryskiwacz modułów pytają o niego przy przełączaniu.</summary>
-        public static Border CreateOrGetOpordOverlayView(Window win)
-        {
-            if (win != null) _lastActiveWindowRef = win;
-            return OpordView.GetOrCreate(win);
-        }
+        public static Border CreateOrGetOpordOverlayView(Window win) => OpordView.GetOrCreate(win);
 
         internal static IReadOnlyCollection<OpordParagraphModel> AllModels => ModelsByFaction.Values;
 
@@ -1385,120 +1375,6 @@ namespace FieldTakHub.Builder.Services
             d.MetocSource = "";
             d.MetocForDate = "";
             d.TerrainAndWeather = OpordScreenSpec.WithoutMetocParagraph(d.TerrainAndWeather);
-        }
-
-        public static string EnsureOpordLanServerStarted(Window win)
-        {
-            _lastActiveWindowRef = win;
-            if (!_opordLanServerRunning || _opordLanListener == null)
-            {
-                foreach (int port in new[] { 8769, 8770, 8771 })
-                {
-                    try
-                    {
-                        var listener = new TcpListener(IPAddress.Any, port);
-                        listener.Start();
-                        _opordLanListener = listener;
-                        _opordLanPort = port;
-                        _opordLanServerRunning = true;
-                        _ = Task.Run(() => AcceptOpordLanClientsLoop(listener));
-                        break;
-                    }
-                    catch { }
-                }
-            }
-
-            string ip = GetLocalLanIp();
-            return "http://" + ip + ":" + _opordLanPort;
-        }
-
-        private static async Task AcceptOpordLanClientsLoop(TcpListener listener)
-        {
-            while (_opordLanServerRunning)
-            {
-                try
-                {
-                    var client = await listener.AcceptTcpClientAsync();
-                    _ = Task.Run(() => HandleOpordLanHttpClient(client));
-                }
-                catch
-                {
-                    if (!_opordLanServerRunning) break;
-                }
-            }
-        }
-
-        private static void HandleOpordLanHttpClient(TcpClient client)
-        {
-            using (client)
-            {
-                try
-                {
-                    using var stream = client.GetStream();
-                    using var reader = new StreamReader(stream, Encoding.UTF8, false, 4096, true);
-                    string reqLine = reader.ReadLine();
-                    if (string.IsNullOrEmpty(reqLine)) return;
-
-                    string path = LanHttp.DecodeRequestPath(reqLine);
-                    string? requestedFaction = LanHttp.ResourceName(path, "/opord/", ".html", ".json");
-                    bool wantsJson = path.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
-
-                    // Strona z adresu musi zgadzać się dokładnie (wcześniej „zawiera”, więc np. RED łapało REDFOR).
-                    // Słownik modeli i kontrolki WPF są czytane w wątku interfejsu, nie w wątku serwera.
-                    var dispatcher = Application.Current?.Dispatcher;
-                    string? facName = dispatcher == null || dispatcher.CheckAccess()
-                        ? ResolveOpordLanFaction(requestedFaction)
-                        : dispatcher.Invoke<string?>(() => ResolveOpordLanFaction(requestedFaction));
-                    if (string.IsNullOrWhiteSpace(facName))
-                    {
-                        LanHttp.WritePlainResponse(stream, "404 Not Found", "Nieznana strona OPORD w adresie: " + path);
-                        return;
-                    }
-
-                    var (bodyBytes, contentType) = BuildOpordLanPayloadOnUiThread(_lastActiveWindowRef, facName, wantsJson);
-
-                    string headers =
-                        "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: " + contentType + "\r\n" +
-                        "Content-Length: " + bodyBytes.Length + "\r\n" +
-                        "Connection: close\r\n\r\n";
-                    byte[] hdrBytes = Encoding.UTF8.GetBytes(headers);
-                    stream.Write(hdrBytes, 0, hdrBytes.Length);
-                    stream.Write(bodyBytes, 0, bodyBytes.Length);
-                    stream.Flush();
-                }
-                catch { }
-            }
-        }
-
-        // Wspólny wybór adresu LAN (hotspot Windows > Wi-Fi > Ethernet, bez kart wirtualnych).
-        private static string GetLocalLanIp() => LanAddressHelper.GetBestLanIPv4() ?? "127.0.0.1";
-
-        private static string? ResolveOpordLanFaction(string? requestedFaction)
-        {
-            if (requestedFaction == null)
-                return string.IsNullOrWhiteSpace(_activeOpordFaction) ? null : _activeOpordFaction;
-            return ModelsByFaction.Keys.FirstOrDefault(k => string.Equals(k, requestedFaction, StringComparison.OrdinalIgnoreCase));
-        }
-
-        /// <summary>
-        /// Treść rozkazu OPORD dla serwerów LAN (:8766 i :8769), budowana w wątku interfejsu: rozkaz do wysłania (OpordExport)
-        /// czyta strony z karty generatora paczek i obszar AO z mapy, a ModelsByFaction nie jest bezpieczny wątkowo.
-        /// </summary>
-        internal static (byte[] Body, string ContentType) BuildOpordLanPayloadOnUiThread(Window? win, string factionName, bool asJson)
-        {
-            (byte[] Body, string ContentType) Build()
-            {
-                var prepared = OpordExport.Prepare(win, factionName);
-                return asJson
-                    ? (Encoding.UTF8.GetBytes(OpordExport.Json(prepared)), "application/json; charset=utf-8")
-                    : (Encoding.UTF8.GetBytes(OpordExport.Html(factionName, prepared)), "text/html; charset=utf-8");
-            }
-
-            var dispatcher = Application.Current?.Dispatcher;
-            return dispatcher == null || dispatcher.CheckAccess()
-                ? Build()
-                : dispatcher.Invoke<(byte[] Body, string ContentType)>(Build);
         }
 
         /// <summary>Dni zaznaczone do rozkazu; bez zaznaczonych — dzień otwarty na ekranie (ten sam wybór w wydruku i paczce).</summary>

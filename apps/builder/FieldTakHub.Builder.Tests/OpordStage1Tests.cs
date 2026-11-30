@@ -14,6 +14,7 @@ namespace FieldTakHub.Builder.Tests;
 /// Moduł OPORD, etap 1: nowy ekran (sekcje, dni, teksty przykładowe, zdanie zadania, SARNEG, pogoda), rozkazy w pliku
 /// projektu .fthproj (OpordProjectStore) i rozkaz do wysłania z tej samej kopii co ekran (OpordExport).
 /// </summary>
+[Collection("OPORD")]
 public class OpordStage1Tests
 {
     // ── Sekcje i teksty ekranu ──
