@@ -285,6 +285,37 @@ internal static class FactionCardSpec
     }
 
     /// <summary>
+    /// Pytanie przed „Nowy klucz”, gdy strona ma już klucz prywatny: nowy klucz odcina telefony i płytki z obecnym.
+    /// </summary>
+    public static string NewKeyQuestion(string? sideName, bool english)
+    {
+        string name = (sideName ?? string.Empty).Trim();
+        return english
+            ? "Draw a new channel key for " + name + "?\n\nPhones and boards with the current key will stop hearing this channel. " +
+              "After the change, build and hand out this faction's package again and reprogram its USB boards."
+            : "Wylosować nowy klucz kanału strony " + name + "?\n\nTelefony i płytki z obecnym kluczem przestaną słyszeć ten kanał. " +
+              "Po zmianie zbuduj i rozdaj paczkę tej strony ponownie, a płytki USB zaprogramuj jeszcze raz.";
+    }
+
+    /// <summary>Wiersz pod kanałem po „Nowy klucz” — sam klucz widać tylko pod „zmień” przy radiu.</summary>
+    public static string NewKeyNote(string? fingerprint, bool english)
+    {
+        string mark = string.IsNullOrWhiteSpace(fingerprint) ? string.Empty : (english ? " (fingerprint " : " (odcisk ") + fingerprint.Trim() + ")";
+        return english
+            ? "New channel key" + mark + ". Build and hand out this faction's package again; reprogram its USB boards."
+            : "Nowy klucz kanału" + mark + ". Zbuduj i rozdaj paczkę tej strony ponownie; płytki USB zaprogramuj jeszcze raz.";
+    }
+
+    /// <summary>Podpowiedź „Nowy klucz”; przy kanale z linku przycisk jest nieaktywny, bo klucz jest w linku.</summary>
+    public static string NewKeyToolTip(bool channelFromLink, bool english) => channelFromLink
+        ? (english
+            ? "This faction uses its own channel link — the key is in the link. To draw a key of its own, remove the link under “change” next to LoRa radio."
+            : "Ta strona ma własny link kanału — klucz jest w linku. Żeby wylosować własny klucz, usuń link pod „zmień” przy Radio LoRa.")
+        : (english
+            ? "A new random AES-256 key. Phones and boards with the previous key stop hearing this channel."
+            : "Nowy losowy klucz AES-256. Telefony i płytki z poprzednim kluczem przestaną słyszeć ten kanał.");
+
+    /// <summary>
     /// Pliki tylko tej strony: wszystko z source\factions\&lt;strona&gt;\, co paczka zabiera (wiersz „Pliki strony”;
     /// od etapu 6 trafiają tam też pliki upuszczone na kartę strony — nakładki, mapy, certyfikaty…).
     /// </summary>

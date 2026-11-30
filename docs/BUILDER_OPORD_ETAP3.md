@@ -54,5 +54,6 @@ jeszcze raz. Zostawiony stary plik nie skompilowałby się obok nowych (te same 
 
 ## Na później
 
-- Nazwa `V34CleanOpordDataEngine` (jedna z warstw łatek z audytu) i wyłączone ostrzeżenia `CS86xx` na początku plików
-  zostały z dawnego kodu — ich usunięcie wymaga zmian w wywołaniach i w samym kodzie.
+- ✅ Wyłączone ostrzeżenia `CS86xx` na początku plików — usunięte w etapie 4 (`docs/BUILDER_OPORD_ETAP4.md`).
+- Nazwa `V34CleanOpordDataEngine` (jedna z warstw łatek z audytu) została z dawnego kodu — jej zmiana wymaga zmian
+  w wywołaniach.

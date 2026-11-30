@@ -265,10 +265,17 @@ namespace FieldTakHub.Builder.Services
             var chLinkCheck = CheckLine();
             var keyCheck = CheckLine();
             TextBox pskBox = null;
+            var newKeyBtn = CardButton(win, "AccentButton", BuilderI18n.T("🎲 Nowy klucz", "🎲 New key"));
+            newKeyBtn.Margin = new Thickness(8, 0, 0, 0);
+            ToolTipService.SetShowOnDisabled(newKeyBtn, true);
             void UpdateKeyCheck()
             {
                 bool en = IsEnglishUi();
-                if (MeshChannelLinkSpec.IsChannelLink(fac.ChannelUrl))
+                // Kanał z linku ma klucz w linku — nowy klucz strony i tak nie trafiłby do paczki.
+                bool fromLink = MeshChannelLinkSpec.IsChannelLink(fac.ChannelUrl);
+                newKeyBtn.IsEnabled = !fromLink;
+                BuilderShell.SetLiveToolTip(newKeyBtn, FactionCardSpec.NewKeyToolTip(fromLink, en));
+                if (fromLink)
                     ShowCheck(keyCheck, null);
                 else
                     ShowCheck(keyCheck, ChannelKeySpec.Describe(fac.Psk, en));
@@ -280,17 +287,27 @@ namespace FieldTakHub.Builder.Services
                 SyncActiveFactionToDefaultModel();
                 ShowCheck(chNameCheck, ChannelNameSpec.Describe(fac.ChannelName, IsEnglishUi()));
             });
-            var newKeyBtn = CardButton(win, "AccentButton", BuilderI18n.T("🎲 Nowy klucz", "🎲 New key"),
-                BuilderI18n.T("Nowy losowy klucz AES-256. Telefony i płytki z poprzednim kluczem przestaną słyszeć ten kanał.",
-                              "A new random AES-256 key. Phones and boards with the previous key stop hearing this channel."));
-            newKeyBtn.Margin = new Thickness(8, 0, 0, 0);
             newKeyBtn.Click += (_, __) =>
             {
+                bool en = IsEnglishUi();
+                // Strona ma już klucz prywatny: nowy odetnie telefony i płytki z obecnym — najpierw pytanie (domyślnie „Nie”).
+                if (ChannelKeySpec.IsPrivate(fac.Psk))
+                {
+                    string question = FactionCardSpec.NewKeyQuestion(fac.Name, en);
+                    var answer = win != null
+                        ? MessageBox.Show(win, question, "Field TAK Hub Builder", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+                        : MessageBox.Show(question, "Field TAK Hub Builder", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                    if (answer != MessageBoxResult.Yes) return;
+                }
                 fac.Psk = TacticalConfigModel.GenerateRandomBase64Psk();
                 if (pskBox != null) pskBox.Text = fac.Psk; // pole w „zmień” — jego obsługa zapisze projekt
                 else MarkDirty();
                 SyncActiveFactionToDefaultModel();
                 UpdateKeyCheck();
+                // Klucz widać tylko pod „zmień” przy radiu, a znacznik „klucz prywatny” się nie zmienia — wcześniej karta
+                // wyglądała po kliknięciu tak samo i przycisk sprawiał wrażenie zepsutego. Wiersz pod kanałem mówi teraz,
+                // że klucz jest nowy (odcisk jest inny dla każdego klucza) i co zrobić dalej.
+                ShowNote(keyCheck, FactionCardSpec.NewKeyNote(ChannelKeySpec.Fingerprint(fac.Psk), en));
             };
             AddCardRow(rows, BuilderI18n.T("Kanał Meshtastic", "Meshtastic channel"), Pair(chNameBox, newKeyBtn));
             AddCardContinuation(rows, chNameCheck);
@@ -783,6 +800,15 @@ namespace FieldTakHub.Builder.Services
                 return;
             }
             line.Text = "! " + problem;
+            line.Foreground = BadgeWarningText;
+            line.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>Potwierdzenie w wierszu pod polem (np. nowy klucz) — w kolorze „gotowe”, nie ostrzeżenia.</summary>
+        private static void ShowNote(TextBlock line, string note)
+        {
+            line.Text = "✓ " + note;
+            line.Foreground = LevelForeground(StatusLevel.Ok);
             line.Visibility = Visibility.Visible;
         }
 

@@ -3,8 +3,8 @@ REM ==========================================================================
 REM  FTH_BUILD_ALL_IN_ONE.bat  -  Field TAK Hub: Android + Builder Windows
 REM                               kompilowane w GitHub Actions
 REM
-REM  Jeden skrypt: kontrola -> poprawki Buildera z paczki (jesli sa w _fth_patch)
-REM  -> commit -> push (bez --force) -> GitHub Actions: aplikacja Android
+REM  Jeden skrypt: kontrola -> wersja z GitHub -> poprawki Buildera z paczki (jesli sa
+REM  w _fth_patch) -> commit -> push (bez --force) -> GitHub Actions: aplikacja Android
 REM  (android-hub-build.yml) i Builder Windows (windows-builder.yml) -> czekanie
 REM  na wynik -> pobranie APK i Buildera .exe -> opcjonalnie adb install.
 REM  Umiesc plik w katalogu glownym repozytorium (obok folderu apps).
@@ -25,14 +25,34 @@ REM  przenosnej z oficjalnego wydania na GitHub do %LOCALAPPDATA%\FieldTakHub-to
 REM  (bez uprawnien administratora, z kontrola sumy SHA-256).
 REM  Gdy folder nie jest repozytorium git, skrypt proponuje sklonowanie repozytorium
 REM  i przeniesienie do niego plikow z tej paczki.
+REM  Przed nalozeniem paczki folder dostaje wersje z GitHub: gdy jest za GitHub,
+REM  skrypt pobiera zmiany; gdy ma commit, ktorego nie ma na GitHub, a GitHub ma
+REM  nowsze zmiany, proponuje zachowac ten commit w galezi fth-kopia-DATA i nalozyc
+REM  paczke od nowa na wersje z GitHub. Przerwany wczesniej rebase cofa sam.
+REM  Skrypt dziala z kopii w %TEMP% - git moze wtedy zmienic ten plik w repozytorium.
 REM  Skrypt NIGDY nie wykonuje "git init" ani "git push --force".
 REM  Zmienna FTH_NO_PAUSE=1 wylacza pauze na koncu (uruchamianie z konsoli).
 REM ==========================================================================
-cd /d "%~dp0"
+if defined FTH_ORIGINAL_BAT goto :fth_relocated
+set "FTH_RELOCATED_FROM="
+set "FTH_RUN_COPY=%TEMP%\FTH_BUILD_ALL_IN_ONE.run.bat"
+copy /y "%~f0" "%FTH_RUN_COPY%" >nul 2>&1
+if errorlevel 1 goto :fth_start
+set "FTH_ORIGINAL_BAT=%~f0"
+"%FTH_RUN_COPY%" %*
+:fth_relocated
+REM Kopia w %TEMP% ma nazwe FTH_BUILD_ALL_IN_ONE.run.bat; gdy jej uruchomienie sie nie udalo,
+REM skrypt dziala z oryginalu i nie zmienia pliku skryptu w repozytorium.
+set "FTH_RELOCATED_FROM="
+if /i "%~nx0"=="FTH_BUILD_ALL_IN_ONE.run.bat" set "FTH_RELOCATED_FROM=%FTH_ORIGINAL_BAT%"
+set "FTH_ORIGINAL_BAT="
+:fth_start
 setlocal EnableExtensions EnableDelayedExpansion
 set "FTH_SELF=%~f0"
 set "FTH_DIR=%~dp0"
-if "%FTH_DIR:~-1%"=="\" set "FTH_DIR=%FTH_DIR:~0,-1%"
+if defined FTH_RELOCATED_FROM for %%q in ("!FTH_RELOCATED_FROM!") do set "FTH_DIR=%%~dpq"
+if "!FTH_DIR:~-1!"=="\" set "FTH_DIR=!FTH_DIR:~0,-1!"
+cd /d "!FTH_DIR!"
 title Field TAK Hub - Android + Builder przez GitHub Actions
 
 set "WORKFLOW=android-hub-build.yml"
@@ -92,6 +112,7 @@ if /i "%MODE%"=="setup-release-key" (
 
 set "BUILD_TYPE=%MODE%"
 call :detect_project "%~2" || goto :fail
+call :sync_with_github || goto :fail
 call :apply_builder_fixes
 call :ensure_workflow_file || goto :fail
 call :stage_and_commit || goto :fail
@@ -404,6 +425,109 @@ echo [UWAGA] Kontynuuje bez poprawek Buildera ^(kod: !AF_RC!^). Android i Builde
 exit /b 0
 
 
+:sync_with_github
+REM Przed nalozeniem paczki folder dostaje wersje z GitHub. Paczka nalozona na starsza
+REM kopie repozytorium dawala commit z innej drogi niz GitHub i konflikty przy wysylaniu.
+REM Zaden commit nie ginie: commit, ktorego nie ma na GitHub, zostaje w galezi fth-kopia-DATA.
+set "SY_BAT=!REPO_ROOT!\FTH_BUILD_ALL_IN_ONE.bat"
+REM Plik skryptu w repozytorium wolno zmieniac tylko wtedy, gdy cmd go nie czyta,
+REM czyli gdy skrypt dziala z kopii w %TEMP%.
+if not defined FTH_RELOCATED_FROM (
+  echo [UWAGA] Pomijam pobieranie zmian z GitHub - skrypt nie dziala z kopii w folderze tymczasowym.
+  exit /b 0
+)
+set "SY_GITDIR="
+for /f "delims=" %%g in ('git rev-parse --git-dir 2^>nul') do set "SY_GITDIR=%%g"
+if not defined SY_GITDIR exit /b 1
+set "SY_GITDIR=!SY_GITDIR:/=\!"
+set "SY_REBASE="
+if exist "!SY_GITDIR!\rebase-merge" set "SY_REBASE=1"
+if exist "!SY_GITDIR!\rebase-apply" set "SY_REBASE=1"
+if defined SY_REBASE (
+  echo [INFO] Poprzednie wysylanie zatrzymal konflikt ^(rebase^) - cofam go: git rebase --abort
+  git rebase --abort
+  if errorlevel 1 (
+    echo [BLAD] Nie udalo sie cofnac rebase. Wykonaj w tym folderze: git rebase --abort
+    exit /b 1
+  )
+  echo [OK] Rebase cofniety - folder wrocil do stanu sprzed wysylania.
+)
+REM Na czas pobierania zmian plik skryptu w repozytorium wraca do wersji z HEAD, a na koniec
+REM dostaje wersje, ktora wlasnie dziala (z paczki) - trafi do commita razem z paczka.
+git checkout -q HEAD -- FTH_BUILD_ALL_IN_ONE.bat >nul 2>&1
+set "SY_BRANCH="
+for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "SY_BRANCH=%%b"
+if not defined SY_BRANCH goto :sy_done
+if /i "!SY_BRANCH!"=="HEAD" goto :sy_done
+git fetch -q origin "!SY_BRANCH!" >nul 2>&1
+set "SY_REMOTE="
+for /f "delims=" %%s in ('git rev-parse --verify --quiet "refs/remotes/origin/!SY_BRANCH!" 2^>nul') do set "SY_REMOTE=%%s"
+if not defined SY_REMOTE goto :sy_done
+git merge-base --is-ancestor "!SY_REMOTE!" HEAD
+if not errorlevel 1 goto :sy_done
+set "SY_DIRTY="
+for /f "delims=" %%x in ('git status --porcelain --untracked-files^=no 2^>nul') do set "SY_DIRTY=1"
+if defined SY_DIRTY (
+  echo [BLAD] Na GitHub sa nowsze zmiany, a w folderze sa niezatwierdzone zmiany w plikach repozytorium:
+  git status --short --untracked-files=no
+  echo        Zatwierdz je albo odloz ^(git stash^) i uruchom skrypt ponownie.
+  call :sy_restore_bat
+  exit /b 1
+)
+git merge-base --is-ancestor HEAD "!SY_REMOTE!"
+if errorlevel 1 goto :sy_diverged
+echo [INFO] Na GitHub sa nowsze zmiany - pobieram je przed nalozeniem paczki.
+git merge --ff-only -q "!SY_REMOTE!"
+if errorlevel 1 (
+  echo [BLAD] Nie udalo sie pobrac zmian z GitHub ^(git merge --ff-only^) - szczegoly powyzej.
+  call :sy_restore_bat
+  exit /b 1
+)
+echo [OK] Folder ma wersje z GitHub: !SY_REMOTE:~0,7!
+goto :sy_done
+
+:sy_diverged
+set "SY_BACKUP=fth-kopia-!TS!"
+if not defined TS set "SY_BACKUP=fth-kopia-!RANDOM!"
+git show-ref --verify --quiet "refs/heads/!SY_BACKUP!"
+if not errorlevel 1 set "SY_BACKUP=!SY_BACKUP!-!RANDOM!"
+echo.
+echo [UWAGA] W tym folderze jest commit, ktorego nie ma na GitHub, a GitHub ma nowsze zmiany:
+git --no-pager log --oneline "!SY_REMOTE!..HEAD"
+echo        Wyslanie go skonczyloby sie konfliktami. Proponuje:
+echo          1. zachowac ten commit w galezi !SY_BACKUP! - nic nie zostanie usuniete,
+echo          2. ustawic folder na wersje z GitHub: !SY_REMOTE:~0,7!,
+echo          3. nalozyc paczke od nowa i wyslac zwyklym push, bez "push --force".
+choice /c TN /n /m "Zrobic tak? [T/N] "
+if errorlevel 2 (
+  echo [INFO] Przerwano. Folder bez zmian.
+  call :sy_restore_bat
+  exit /b 1
+)
+git branch "!SY_BACKUP!" HEAD
+if errorlevel 1 (
+  echo [BLAD] Nie udalo sie utworzyc galezi !SY_BACKUP!. Folder bez zmian.
+  call :sy_restore_bat
+  exit /b 1
+)
+git reset --keep -q "!SY_REMOTE!"
+if errorlevel 1 (
+  echo [BLAD] Nie udalo sie ustawic folderu na wersje z GitHub - szczegoly powyzej.
+  echo        Wczesniejszy commit jest w galezi !SY_BACKUP!.
+  call :sy_restore_bat
+  exit /b 1
+)
+echo [OK] Folder ma wersje z GitHub: !SY_REMOTE:~0,7!. Wczesniejszy commit: galaz !SY_BACKUP!.
+
+:sy_done
+call :sy_restore_bat
+exit /b 0
+
+:sy_restore_bat
+copy /y "!FTH_SELF!" "!SY_BAT!" >nul
+exit /b 0
+
+
 :ensure_workflow_file
 set "FTH_WF=!REPO_ROOT!\.github\workflows\%WORKFLOW%"
 if exist "!FTH_WF!" (
@@ -565,7 +689,9 @@ if defined REMOTE_SHA (
     echo [INFO] Na GitHub sa nowsze zmiany - wykonuje git pull --rebase --autostash
     git pull --rebase --autostash -q origin "!BRANCH!"
     if errorlevel 1 (
-      echo [BLAD] Konflikt podczas rebase. Rozwiaz konflikty albo cofnij: git rebase --abort
+      echo [BLAD] Konflikt podczas rebase - cofam go ^(git rebase --abort^), commit zostaje w folderze.
+      git rebase --abort >nul 2>&1
+      echo        Uruchom skrypt jeszcze raz: przed nalozeniem paczki pobierze zmiany z GitHub.
       exit /b 1
     )
   )

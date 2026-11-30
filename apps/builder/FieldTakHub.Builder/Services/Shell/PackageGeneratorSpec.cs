@@ -125,6 +125,17 @@ internal static class ChannelKeySpec
         Classify(base64) == ChannelKeyKind.Aes128
             ? (english ? "✓ private key (AES-128)" : "✓ klucz prywatny (AES-128)")
             : (english ? "✓ private key (AES-256)" : "✓ klucz prywatny (AES-256)");
+
+    /// <summary>
+    /// Krótki odcisk klucza prywatnego: pierwsze 4 bajty SHA-256 klucza, np. „7F3A-91C2”. Inny dla każdego klucza, więc
+    /// widać, że klucz się zmienił, a klucze da się porównać bez pokazywania samego klucza. Null — klucz nie jest prywatny.
+    /// </summary>
+    public static string? Fingerprint(string? base64)
+    {
+        if (!IsPrivate(base64)) return null;
+        byte[] hash = SHA256.HashData(Convert.FromBase64String((base64 ?? string.Empty).Trim()));
+        return Convert.ToHexString(hash, 0, 2) + "-" + Convert.ToHexString(hash, 2, 2);
+    }
 }
 
 /// <summary>Link rejestracji OpenTAK dla ATAK — te same warunki co Atak.isEnrollUri w telefonie.</summary>

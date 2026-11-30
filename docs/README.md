@@ -28,6 +28,8 @@ Generator OPORD:
    serwera `:8769`.
 3. [Etap 3](BUILDER_OPORD_ETAP3.md) — silnik rozkazu w sześciu plikach tematycznych (tłumaczenia, SARNEG, pogoda,
    modele rozkazu, rozkazy w pamięci), bez zmiany działania.
+4. [Etap 4](BUILDER_OPORD_ETAP4.md) — pliki silnika rozkazu bez wyłączonych ostrzeżeń kompilatora; przy okazji
+   „🎲 Nowy klucz” w karcie strony generatora paczek pyta przed zmianą i pokazuje odcisk nowego klucza.
 
 Generator map:
 

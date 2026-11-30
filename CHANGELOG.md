@@ -1,5 +1,16 @@
 # Zmiany
 
+## Builder — generator OPORD, etap 4: silnik rozkazu bez wyłączonych ostrzeżeń; „Nowy klucz” w karcie strony
+
+- Pliki silnika rozkazu (tłumaczenia, SARNEG, pogoda, modele, rozkazy w pamięci, przejście z paska bocznego) nie
+  wyłączają już ostrzeżeń kompilatora. Miejsca, w których kod może dostać `null`, mówią to w typach; pusty wpis na
+  liście rozkazów z pliku Builder pomija jawnym warunkiem. Działanie bez zmian.
+- „🎲 Nowy klucz” w karcie strony: przed zastąpieniem klucza prywatnego Builder pyta (domyślnie „Nie”), a po zmianie
+  pod kanałem pokazuje odcisk nowego klucza i co zrobić dalej (paczka do zbudowania i rozdania, płytki do ponownego
+  zaprogramowania). Wcześniej karta wyglądała po kliknięciu tak samo, jakby przycisk nie działał. Przy kanale z linku
+  przycisk jest nieaktywny — klucz jest wtedy w linku.
+- Opis: `docs/BUILDER_OPORD_ETAP4.md`.
+
 ## Builder — generator OPORD, etap 3: silnik rozkazu w plikach tematycznych
 
 - `Services/BuilderLocalizationAndOpordEngine.cs` (1 439 linii) podzielony na sześć plików: tłumaczenia okna

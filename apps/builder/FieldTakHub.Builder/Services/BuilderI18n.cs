@@ -1,4 +1,3 @@
-#pragma warning disable CS0414, CS0649, CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,7 +16,7 @@ namespace FieldTakHub.Builder.Services
     internal static class BuilderI18n
     {
         public static string CurrentLang { get; private set; } = LoadSavedLanguage();
-        public static event Action<string> LanguageChanged;
+        public static event Action<string>? LanguageChanged;
 
         private static readonly DependencyProperty OriginalPlTextProperty =
             DependencyProperty.RegisterAttached("OriginalPlText", typeof(string), typeof(BuilderI18n), new PropertyMetadata(null));
@@ -299,12 +298,12 @@ namespace FieldTakHub.Builder.Services
         public static string T(string plText, string enText) =>
             string.Equals(CurrentLang, "EN", StringComparison.OrdinalIgnoreCase) ? enText : plText;
 
-        public static void ToggleLanguage(Window win)
+        public static void ToggleLanguage(Window? win)
         {
             SetLanguage(string.Equals(CurrentLang, "EN", StringComparison.OrdinalIgnoreCase) ? "PL" : "EN", win);
         }
 
-        public static void SetLanguage(string langCode, Window win)
+        public static void SetLanguage(string? langCode, Window? win)
         {
             CurrentLang = string.Equals(langCode, "EN", StringComparison.OrdinalIgnoreCase) ? "EN" : "PL";
             try
@@ -328,7 +327,7 @@ namespace FieldTakHub.Builder.Services
             if (!toEn) return inputPlText;
 
             string trimmed = inputPlText.Trim();
-            if (PlToEn.TryGetValue(trimmed, out string exact))
+            if (PlToEn.TryGetValue(trimmed, out var exact))
             {
                 return exact;
             }
@@ -344,7 +343,7 @@ namespace FieldTakHub.Builder.Services
             return result;
         }
 
-        public static void ApplyLanguageToVisualTree(DependencyObject root)
+        public static void ApplyLanguageToVisualTree(DependencyObject? root)
         {
             if (root == null) return;
             bool toEn = string.Equals(CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
@@ -357,7 +356,7 @@ namespace FieldTakHub.Builder.Services
 
                 if (curr is FrameworkElement fe && fe.ToolTip is string tipStr && !string.IsNullOrWhiteSpace(tipStr))
                 {
-                    string origTip = fe.GetValue(OriginalPlToolTipProperty) as string;
+                    string? origTip = fe.GetValue(OriginalPlToolTipProperty) as string;
                     if (origTip == null)
                     {
                         origTip = tipStr;
@@ -378,7 +377,7 @@ namespace FieldTakHub.Builder.Services
                         {
                             if (inline is System.Windows.Documents.Run run && !string.IsNullOrWhiteSpace(run.Text))
                             {
-                                string origRun = run.GetValue(OriginalPlTextProperty) as string;
+                                string? origRun = run.GetValue(OriginalPlTextProperty) as string;
                                 if (origRun == null)
                                 {
                                     origRun = run.Text;
@@ -394,8 +393,8 @@ namespace FieldTakHub.Builder.Services
                     }
                     else if (!string.IsNullOrWhiteSpace(tb.Text) && !string.Equals(tb.Tag?.ToString(), "DYNAMIC_NO_I18N", StringComparison.Ordinal))
                     {
-                        string origTb = tb.GetValue(OriginalPlTextProperty) as string;
-                        string lastApplied = tb.GetValue(LastAppliedI18nTextProperty) as string;
+                        string? origTb = tb.GetValue(OriginalPlTextProperty) as string;
+                        string? lastApplied = tb.GetValue(LastAppliedI18nTextProperty) as string;
                         if (origTb == null || (lastApplied != null && !string.Equals(tb.Text, lastApplied, StringComparison.Ordinal)))
                         {
                             origTb = tb.Text;
@@ -411,7 +410,7 @@ namespace FieldTakHub.Builder.Services
                 }
                 else if (curr is HeaderedContentControl hcc && hcc.Header is string hdrStr && !string.IsNullOrWhiteSpace(hdrStr))
                 {
-                    string origHdr = hcc.GetValue(OriginalPlTextProperty) as string;
+                    string? origHdr = hcc.GetValue(OriginalPlTextProperty) as string;
                     if (origHdr == null)
                     {
                         origHdr = hdrStr;
@@ -425,7 +424,7 @@ namespace FieldTakHub.Builder.Services
                 }
                 else if (curr is ContentControl cc && !(curr is ComboBoxItem) && !(curr is ComboBox) && cc.Content is string s && !string.IsNullOrWhiteSpace(s))
                 {
-                    string origContent = cc.GetValue(OriginalPlTextProperty) as string;
+                    string? origContent = cc.GetValue(OriginalPlTextProperty) as string;
                     if (origContent == null)
                     {
                         origContent = s;
@@ -442,7 +441,7 @@ namespace FieldTakHub.Builder.Services
                 try { count = VisualTreeHelper.GetChildrenCount(curr); } catch { }
                 for (int i = 0; i < count; i++)
                 {
-                    DependencyObject child = null;
+                    DependencyObject? child = null;
                     try { child = VisualTreeHelper.GetChild(curr, i); } catch { }
                     if (child != null) queue.Enqueue(child);
                 }

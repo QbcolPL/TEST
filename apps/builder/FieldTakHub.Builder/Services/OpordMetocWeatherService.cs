@@ -1,4 +1,3 @@
-#pragma warning disable CS0414, CS0649, CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -24,7 +23,7 @@ namespace FieldTakHub.Builder.Services
             return c;
         }
 
-        public static async Task<(bool Ok, double Lat, double Lon, string DisplayName)> GeocodeLocationAsync(string query)
+        public static async Task<(bool Ok, double Lat, double Lon, string DisplayName)> GeocodeLocationAsync(string? query)
         {
             if (string.IsNullOrWhiteSpace(query)) return (false, 0, 0, "");
             try
@@ -193,7 +192,7 @@ namespace FieldTakHub.Builder.Services
             catch { return ("", "", "", ""); }
         }
 
-        private static double? First(JsonNode n)
+        private static double? First(JsonNode? n)
         {
             try
             {
@@ -205,19 +204,19 @@ namespace FieldTakHub.Builder.Services
             return null;
         }
 
-        private static int? FirstInt(JsonNode n)
+        private static int? FirstInt(JsonNode? n)
         {
             double? d = First(n);
             return d.HasValue ? (int)Math.Round(d.Value) : null;
         }
 
-        private static string FirstText(JsonNode n)
+        private static string FirstText(JsonNode? n)
         {
             try { if (n is JsonArray a && a.Count > 0 && a[0] is JsonNode v) return v.ToString(); } catch { }
             return "";
         }
 
-        private static double? Average(JsonNode n)
+        private static double? Average(JsonNode? n)
         {
             try
             {

@@ -1,4 +1,3 @@
-#pragma warning disable CS0414, CS0649, CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -47,12 +46,13 @@ namespace FieldTakHub.Builder.Services
         internal static IReadOnlyCollection<OpordParagraphModel> AllModels => ModelsByFaction.Values;
 
         /// <summary>Rozkazy z pliku projektu albo z autozapisu sesji — zastępują wszystkie dotychczasowe.</summary>
-        internal static void ReplaceModels(IEnumerable<OpordParagraphModel> models)
+        internal static void ReplaceModels(IEnumerable<OpordParagraphModel?>? models)
         {
             ModelsByFaction.Clear();
-            foreach (var model in models ?? Enumerable.Empty<OpordParagraphModel>())
+            foreach (var model in models ?? Enumerable.Empty<OpordParagraphModel?>())
             {
-                string key = (model?.TargetFaction ?? "").Trim();
+                if (model == null) continue;
+                string key = (model.TargetFaction ?? "").Trim();
                 if (key.Length == 0 || ModelsByFaction.ContainsKey(key)) continue;
                 model.TargetFaction = key;
                 EnsureDefaultCollectionsInitialized(model);
@@ -66,7 +66,7 @@ namespace FieldTakHub.Builder.Services
         /// Zmiana nazwy strony w karcie generatora paczek: rozkaz idzie za stroną (wcześniej strona po zmianie nazwy dostawała
         /// nowy, pusty rozkaz, a stary zostawał pod dawną nazwą). Wywołujący sprawdza, że żadna inna strona nie nosi nowej nazwy.
         /// </summary>
-        internal static bool RenameModel(string oldName, string newName)
+        internal static bool RenameModel(string? oldName, string? newName)
         {
             string from = (oldName ?? "").Trim();
             string to = (newName ?? "").Trim();
@@ -193,7 +193,7 @@ namespace FieldTakHub.Builder.Services
         /// się zmieniło — ekran zapisuje wtedy projekt. Zadanie główne powstaje zawsze z pól 5W (dawniej to pole nadpisywało
         /// tekst wpisany ręcznie w „B. Główne zadanie”).
         /// </summary>
-        public static bool TranslateOpordModelToCurrentLanguage(OpordParagraphModel m)
+        public static bool TranslateOpordModelToCurrentLanguage(OpordParagraphModel? m)
         {
             if (m == null || m.Days == null) return false;
             bool toEn = string.Equals(BuilderI18n.CurrentLang, "EN", StringComparison.OrdinalIgnoreCase);
@@ -265,7 +265,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>Rozkaz strony; nowy dostaje pierwszy dzień ze wzorami treści (oznaczanymi na ekranie jako „tekst przykładowy”).</summary>
-        public static OpordParagraphModel GetOrCreateModel(string factionName)
+        public static OpordParagraphModel GetOrCreateModel(string? factionName)
         {
             string key = string.IsNullOrWhiteSpace(factionName) ? "BLUFOR" : factionName.Trim();
             if (!ModelsByFaction.TryGetValue(key, out var model))
@@ -282,10 +282,10 @@ namespace FieldTakHub.Builder.Services
             return model;
         }
 
-        internal static string SideTeamName(string factionName) =>
+        internal static string SideTeamName(string? factionName) =>
             BuilderI18n.T("Drużyna ", "Squad ") + (string.IsNullOrWhiteSpace(factionName) ? "BLUFOR" : factionName.Trim());
 
-        internal static void EnsureDefaultCollectionsInitialized(OpordParagraphModel m)
+        internal static void EnsureDefaultCollectionsInitialized(OpordParagraphModel? m)
         {
             if (m == null) return;
             m.Days ??= new List<OpordDayPlanModel>();
@@ -312,7 +312,7 @@ namespace FieldTakHub.Builder.Services
         /// Dzień z pliku: bez pustych referencji i z dawnymi znacznikami METOC („-”, „Brak pobranego raportu…”) jako puste pola.
         /// Tabel nie uzupełnia — wcześniej usunięte wiersze składu i słów kodowych wracały przy każdym otwarciu rozkazu.
         /// </summary>
-        internal static void EnsureDayShape(OpordDayPlanModel d)
+        internal static void EnsureDayShape(OpordDayPlanModel? d)
         {
             if (d == null) return;
             foreach (var prop in typeof(OpordDayPlanModel).GetProperties())
@@ -369,7 +369,7 @@ namespace FieldTakHub.Builder.Services
             DateTime.Now.ToString("ddHHmm'Z' MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant();
 
         /// <summary>Zadanie główne dnia z pól kto, co, kiedy, gdzie, po co (ekran, wydruk, Discord i telefon).</summary>
-        internal static string MissionSentence(OpordDayPlanModel d) =>
+        internal static string MissionSentence(OpordDayPlanModel? d) =>
             d == null ? "" : OpordScreenSpec.MissionSentence(d.MissionWho, d.MissionWhat, d.MissionWhen, d.MissionWhere, d.MissionWhy);
 
         internal static OpordDayPlanModel CloneDay(OpordDayPlanModel d)
@@ -383,7 +383,7 @@ namespace FieldTakHub.Builder.Services
         /// „Nowy dzień”: kopia aktywnego dnia na dzień po ostatnim — te same teksty i tabele, nowy klucz SARNEG, bez pogody
         /// poprzedniego dnia. Wcześniej „+” wpisywał w nowy dzień wzory „…na Dzień 2” zamiast treści, którą już wpisano.
         /// </summary>
-        internal static OpordDayPlanModel CreateNextDay(OpordParagraphModel model, OpordDayPlanModel source)
+        internal static OpordDayPlanModel CreateNextDay(OpordParagraphModel? model, OpordDayPlanModel? source)
         {
             var day = CloneDay(source ?? new OpordDayPlanModel());
             int number = (model?.Days?.Count ?? 0) + 1;
@@ -401,7 +401,7 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>„Duplikuj dzień”: dokładna kopia z dopiskiem „(kopia)” w nazwie.</summary>
-        internal static OpordDayPlanModel DuplicateDay(OpordDayPlanModel source)
+        internal static OpordDayPlanModel DuplicateDay(OpordDayPlanModel? source)
         {
             var day = CloneDay(source ?? new OpordDayPlanModel());
             day.DayTitle = (source?.DayTitle ?? "").Trim() + BuilderI18n.T(" (kopia)", " (copy)");

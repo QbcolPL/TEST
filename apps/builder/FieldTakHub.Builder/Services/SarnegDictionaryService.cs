@@ -1,4 +1,3 @@
-#pragma warning disable CS0414, CS0649, CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625
 using System;
 using System.Linq;
 
@@ -37,7 +36,7 @@ namespace FieldTakHub.Builder.Services
             "workplaces"
         };
 
-        public static string NormalizePolishChars(string input)
+        public static string NormalizePolishChars(string? input)
         {
             if (string.IsNullOrEmpty(input)) return "";
             return input.ToUpperInvariant()
@@ -46,14 +45,14 @@ namespace FieldTakHub.Builder.Services
                 .Replace('Ś', 'S').Replace('Ź', 'Z').Replace('Ż', 'Z');
         }
 
-        public static bool Has10UniqueLetters(string word)
+        public static bool Has10UniqueLetters(string? word)
         {
             string clean = NormalizePolishChars(word).Trim();
             if (clean.Length != 10) return false;
             return clean.Distinct().Count() == 10 && clean.All(char.IsLetter);
         }
 
-        public static string DrawRandomSarnegWord(string avoidWord = null)
+        public static string DrawRandomSarnegWord(string? avoidWord = null)
         {
             string[] pool = AttachedSarnegWordsList;
             if (pool.Length == 0) return "PRZEDMIOTY";

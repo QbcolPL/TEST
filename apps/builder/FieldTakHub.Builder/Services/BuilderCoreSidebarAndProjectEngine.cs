@@ -1939,7 +1939,7 @@ namespace FieldTakHub.Builder.Services
             return bestBorder;
         }
 
-        public static List<V34FactionSnapshot> RefreshCachedFactions(Window win, List<DependencyObject> preScanned = null)
+        public static List<V34FactionSnapshot> RefreshCachedFactions(Window? win, List<DependencyObject>? preScanned = null)
         {
             var list = new List<V34FactionSnapshot>();
             try

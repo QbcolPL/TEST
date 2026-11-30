@@ -99,8 +99,9 @@ Ograniczenie (📋): ta ścieżka nadal nie odczytuje potwierdzeń z płytki (pa
 | Duplikaty pomocników | wybór IP ×3 (✅ ujednolicone), `GetAllVisualDescendants` ×2, `IsDescendantOf` ×2, `SanitizeFileName` ×2 |
 | Formaty paczek | trzy formaty i trzy silniki zapisu: v2 podpisany Ed25519 (`FtakPackageBuilder.cs:148–175`, `META-INF/fieldtak.json`), v2.4 (`TacticalConfigPanel.cs:2054–2092`, `manifest.json` + `source/`), v3.0 (`BuilderUiSimplifier.cs:463–466`, `config.json` + `opord.json`/`opord.html`) |
 | Serwery HTTP | trzy: `:8765` v2 (token, ważność, limit pobrań — najlepszy), `:8766` v3.0 i `:8769` OPORD (ręczny HTTP na `TcpListener`, bez uwierzytelnienia) — ✅ etap 2 modułu OPORD: bez `:8769`, rozkaz przez `:8766` z tokenem strony |
+| Ostrzeżenia | `#pragma warning disable` wyłącza ostrzeżenia o `null` (CS86xx) i polach bez użycia — przed etapem 4 modułu OPORD w 16 plikach (✅ etap 4: bez nich 6 plików silnika rozkazu; zostaje 10) |
 | Inne | P/Invoke `kernel32` zamiast `System.IO.Ports`; 3 × `async void`; 3 osobne `HttpClient`, jeden z podrobionym User-Agentem Chrome (`GeoportalLidarEngine.cs:1112`); numery wersji rozjechane: projekt 2.3.0, User-Agent 2.2.0-rc1, schemat 3.0, teksty „2.4”, klasy „V34” |
-| Testy | 22 testy, głównie silnik v2 i drobne funkcje; zero testów v3.0, serwerów LAN, USB i OPORD. ✅ dodano 6 testów do poprawek z audytu; ✅ OPORD — `OpordStage1Tests`, `OpordStage2Tests`, `OpordStage3Tests` |
+| Testy | 22 testy, głównie silnik v2 i drobne funkcje; zero testów v3.0, serwerów LAN, USB i OPORD. ✅ dodano 6 testów do poprawek z audytu; ✅ OPORD — `OpordStage1Tests` … `OpordStage4Tests` |
 
 ## 4. Usługi zewnętrzne, prywatność, licencje
 
