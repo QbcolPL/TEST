@@ -185,8 +185,9 @@ public class OpordStage2Tests
             foreach (string gone in new[] { "EnsureOpordLanServerStarted", "BuildOpordLanPayloadOnUiThread", "HandleOpordLanHttpClient", "ResolveOpordLanFaction", "8769, 8770" })
                 Assert.False(code.Contains(gone, StringComparison.Ordinal), gone + " w " + Path.GetFileName(file));
         }
-        string engine = File.ReadAllText(BuilderPath(Path.Combine("Services", "BuilderLocalizationAndOpordEngine.cs")));
-        Assert.DoesNotContain("TcpListener", engine);
+        // Rozkazy w pamięci (od etapu 3 osobny plik) nie mają własnego serwera.
+        string manager = File.ReadAllText(BuilderPath(Path.Combine("Services", "OpordBuilderManager.cs")));
+        Assert.DoesNotContain("TcpListener", manager);
     }
 
     [Fact]

@@ -58,4 +58,5 @@ ale ekran rozkazu z niego nie korzystał, a serwer wydawał rozkaz tylko stronie
 
 ## Na później
 
-- Etap 3: podział `BuilderLocalizationAndOpordEngine.cs` (tłumaczenia, SARNEG, pogoda, modele rozkazu).
+- ✅ Etap 3: podział `BuilderLocalizationAndOpordEngine.cs` (tłumaczenia, SARNEG, pogoda, modele rozkazu) —
+  `docs/BUILDER_OPORD_ETAP3.md`.

@@ -1,5 +1,14 @@
 # Zmiany
 
+## Builder — generator OPORD, etap 3: silnik rozkazu w plikach tematycznych
+
+- `Services/BuilderLocalizationAndOpordEngine.cs` (1 439 linii) podzielony na sześć plików: tłumaczenia okna
+  (`BuilderI18n.cs`), klucze SARNEG (`SarnegDictionaryService.cs`), pogoda (`OpordMetocWeatherService.cs`), modele
+  rozkazu (`OpordModels.cs`), rozkazy stron w pamięci (`OpordBuilderManager.cs`) i przejście na ekran rozkazu
+  z paska bocznego (`V34CleanOpordDataEngine.cs`).
+- Builder działa tak samo: kod przeniesiony bez zmian, te same klasy i metody. Nowe testy pilnują podziału.
+- Opis: `docs/BUILDER_OPORD_ETAP3.md`.
+
 ## Builder — generator OPORD, etap 2: rozkaz przez Wi-Fi z tokenem strony
 
 - „📡 Udostępnij przez Wi-Fi” na ekranie rozkazu korzysta z serwera paczek (`:8766`) i adresu z losowym tokenem

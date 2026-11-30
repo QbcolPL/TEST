@@ -26,6 +26,8 @@ Generator OPORD:
    teksty przykładowe i rozkaz do wysłania bez ukrytych wzorów.
 2. [Etap 2](BUILDER_OPORD_ETAP2.md) — rozkaz przez Wi-Fi na serwerze paczek, pod adresem z tokenem strony; bez osobnego
    serwera `:8769`.
+3. [Etap 3](BUILDER_OPORD_ETAP3.md) — silnik rozkazu w sześciu plikach tematycznych (tłumaczenia, SARNEG, pogoda,
+   modele rozkazu, rozkazy w pamięci), bez zmiany działania.
 
 Generator map:
 

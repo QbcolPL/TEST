@@ -5,7 +5,7 @@
      karty stron trafiają do FactionsHost, wiersze stanu wypełnia PackageStatusView, a podpis — PackageSigningView.
      Pliki przeciągnięte na ekran (etap 6) rozkłada do folderu source SourceDropView: strefa SourceDropZone w sekcji 3
      i dymek DropToast na dole lewej kolumny.
-     Teksty są po polsku; wersję angielską podstawia BuilderI18n (słownik w BuilderLocalizationAndOpordEngine.cs).
+     Teksty są po polsku; wersję angielską podstawia BuilderI18n (słownik w Services/BuilderI18n.cs).
      Elementy z Tag="DYNAMIC_NO_I18N" wypełnia kod od razu w bieżącym języku. -->
 <Window x:Class="FieldTakHub.Builder.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"

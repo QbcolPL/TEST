@@ -142,7 +142,8 @@ i czytał okno z niewłaściwego wątku):
 
 - ✅ Etap 2: rozkaz przez Wi-Fi przez zabezpieczony serwer paczek `:8766` zamiast osobnego `:8769` —
   `docs/BUILDER_OPORD_ETAP2.md`.
-- Etap 3: podział `BuilderLocalizationAndOpordEngine.cs` (tłumaczenia, SARNEG, pogoda, modele rozkazu, serwer LAN).
+- ✅ Etap 3: podział `BuilderLocalizationAndOpordEngine.cs` na pliki tematyczne (tłumaczenia, SARNEG, pogoda, modele
+  rozkazu; serwer LAN zniknął w etapie 2) — `docs/BUILDER_OPORD_ETAP3.md`.
 
 ## Kod
 
@@ -157,7 +158,8 @@ i czytał okno z niewłaściwego wątku):
   okno Wi-Fi.
 - `Services/BuilderLocalizationAndOpordEngine.cs` — modele rozkazu (nowe: `OpordChannelRow`, `CustomChannels`,
   `Annex3MapImageId`, `MetocSource`, `MetocForDate`), `OpordBuilderManager` (rozkazy w pamięci, nowy dzień,
-  duplikat, wzory PL/EN, serwer `:8769`), pogoda `OpordMetocWeatherService.FetchAsync`.
+  duplikat, wzory PL/EN, serwer `:8769`), pogoda `OpordMetocWeatherService.FetchAsync` (od etapu 3 — `OpordModels.cs`,
+  `OpordBuilderManager.cs`, `OpordMetocWeatherService.cs`).
 - `Services/TacticalConfigPanel.cs` — `BuildFullWorkspaceStateJson` / `ApplyFullWorkspaceStateJson` z polem `opord`;
   `TacticalConfigPanel.FactionCards.cs` — zmiana nazwy strony, `FocusFactionCard`.
 - `Services/TacticalMapGeneratorView.cs` — obszar AO i nazwane punkty mapy dla rozkazu.

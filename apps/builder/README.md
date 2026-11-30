@@ -36,11 +36,13 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
   `Services/TacticalConfigPanel.FactionCards.cs`, stan paczek — `Services/PackageStatusView.cs`, przeciąganie plików —
   `Services/SourceDropView.cs` (reguły: `Services/Shell/SourceDropSpec.cs`, kopiowanie: `Services/SourceDropCopier.cs`).
 - Ekran rozkazu OPORD — `Services/OpordView*.cs` (reguły: `Services/Shell/OpordScreenSpec.cs`, `Services/OpordSamples.cs`;
-  rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord i paczka: `Services/OpordExport.cs`;
-  rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`).
+  modele rozkazu: `Services/OpordModels.cs`; rozkazy stron w pamięci, nowe dni i wzory PL/EN:
+  `Services/OpordBuilderManager.cs`; pogoda i światło dnia: `Services/OpordMetocWeatherService.cs`; klucze SARNEG:
+  `Services/SarnegDictionaryService.cs`; rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord
+  i paczka: `Services/OpordExport.cs`; rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,
   stan projektu, ekran rozkazu OPORD.
-- Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik w `Services/BuilderLocalizationAndOpordEngine.cs`).
+- Teksty okna są po polsku; wersję angielską podstawia `BuilderI18n` (słownik i tłumaczenie okna: `Services/BuilderI18n.cs`).
 - Opis kolejnych zmian: `docs/BUILDER_GENERATOR_PACZEK_ETAP*.md`, `docs/BUILDER_GENERATOR_MAP_ETAP*.md`,
   `docs/BUILDER_OPORD_ETAP*.md`, `docs/BUILDER_GLOWNE_OKNO_ETAP4.md`.
 

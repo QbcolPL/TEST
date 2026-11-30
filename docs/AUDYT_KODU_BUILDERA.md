@@ -89,7 +89,7 @@ Ograniczenie (📋): ta ścieżka nadal nie odczytuje potwierdzeń z płytki (pa
 
 | Obszar | Stan |
 |---|---|
-| Wielkość plików | `TacticalMapGeneratorView` 9 033 linie w 4 plikach `partial`; OPORD 5 081 (`UiPart` 2 866 + silnik 2 215; ✅ etap 1 modułu OPORD: bez `UiPart`, silnik 1 560, ekran w `OpordView*.cs`); `BuilderCoreSidebarAndProjectEngine` 2 639; `TacticalConfigPanel` 2 549; `GeoportalLidarEngine` 1 821; `BuilderUiSimplifier` 1 729 |
+| Wielkość plików | `TacticalMapGeneratorView` 9 033 linie w 4 plikach `partial`; OPORD 5 081 (`UiPart` 2 866 + silnik 2 215; ✅ etap 1 modułu OPORD: bez `UiPart`, silnik 1 560, ekran w `OpordView*.cs`; ✅ etap 3: silnik w 6 plikach tematycznych po 56–467 linii); `BuilderCoreSidebarAndProjectEngine` 2 639; `TacticalConfigPanel` 2 549; `GeoportalLidarEngine` 1 821; `BuilderUiSimplifier` 1 729 |
 | Interfejs w kodzie | ok. 655 miejsc tworzących kontrolki (`new Button`, `new Grid`…) przy 6 plikach XAML; brak MVVM i bindingów |
 | „Chirurgia” drzewa UI | 62 odwołania do `VisualTreeHelper`/`LogicalTreeHelper`; metody `CollapseObsoleteBuilderModeSelector`, `RemoveDuplicateInnerSidebars`, `CaptureAndCollapseTopMenuBar`, `CollapseLegacyLeftSidebarColumn` chowają stary interfejs zamiast go usunąć |
 | Szukanie kontrolek po tekście | np. nazwa wydarzenia to TextBox obok TextBlocka „Nazwa wydarzenia” (`TacticalConfigPanel.cs:1936`); układ współrzędnych brany z **dowolnego** ComboBoxa w oknie, który zawiera „MGRS”/„UTM” (`BuilderCoreSidebarAndProjectEngine.cs:2423–2430`) — zmiana etykiety psuje logikę |
@@ -100,7 +100,7 @@ Ograniczenie (📋): ta ścieżka nadal nie odczytuje potwierdzeń z płytki (pa
 | Formaty paczek | trzy formaty i trzy silniki zapisu: v2 podpisany Ed25519 (`FtakPackageBuilder.cs:148–175`, `META-INF/fieldtak.json`), v2.4 (`TacticalConfigPanel.cs:2054–2092`, `manifest.json` + `source/`), v3.0 (`BuilderUiSimplifier.cs:463–466`, `config.json` + `opord.json`/`opord.html`) |
 | Serwery HTTP | trzy: `:8765` v2 (token, ważność, limit pobrań — najlepszy), `:8766` v3.0 i `:8769` OPORD (ręczny HTTP na `TcpListener`, bez uwierzytelnienia) — ✅ etap 2 modułu OPORD: bez `:8769`, rozkaz przez `:8766` z tokenem strony |
 | Inne | P/Invoke `kernel32` zamiast `System.IO.Ports`; 3 × `async void`; 3 osobne `HttpClient`, jeden z podrobionym User-Agentem Chrome (`GeoportalLidarEngine.cs:1112`); numery wersji rozjechane: projekt 2.3.0, User-Agent 2.2.0-rc1, schemat 3.0, teksty „2.4”, klasy „V34” |
-| Testy | 22 testy, głównie silnik v2 i drobne funkcje; zero testów v3.0, serwerów LAN, USB i OPORD. ✅ dodano 6 testów do poprawek z audytu; ✅ OPORD — `OpordStage1Tests` |
+| Testy | 22 testy, głównie silnik v2 i drobne funkcje; zero testów v3.0, serwerów LAN, USB i OPORD. ✅ dodano 6 testów do poprawek z audytu; ✅ OPORD — `OpordStage1Tests`, `OpordStage2Tests`, `OpordStage3Tests` |
 
 ## 4. Usługi zewnętrzne, prywatność, licencje
 

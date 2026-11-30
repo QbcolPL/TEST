@@ -448,7 +448,7 @@ public class PackageGeneratorStage5Tests
     public void EveryStaticTextOfTheScreenHasAnEnglishVersion()
     {
         string xaml = File.ReadAllText(BuilderPath("MainWindow.xaml"));
-        string engine = File.ReadAllText(BuilderPath(Path.Combine("Services", "BuilderLocalizationAndOpordEngine.cs")));
+        string engine = File.ReadAllText(BuilderPath(Path.Combine("Services", "BuilderI18n.cs")));
         int start = engine.IndexOf("PlToEn = new", StringComparison.Ordinal);
         int end = engine.IndexOf("PhraseReplacementsPlToEn = new", StringComparison.Ordinal);
         Assert.True(start > 0 && end > start, "Nie znaleziono słownika PlToEn");
