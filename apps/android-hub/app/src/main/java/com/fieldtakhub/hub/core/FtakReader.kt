@@ -342,7 +342,8 @@ object FtakParser {
                 if (kind == PackageKind.OFFLINE_QR) "Kod offline zawiera tylko ustawienia — bez aplikacji, map i rozkazu." else null,
                 if (mesh != null && Codec.base64Decode(mesh.pskBase64)?.let { MeshChannel.isPrivatePsk(it) } == false)
                     "Kanał Meshtastic używa klucza publicznego — rozmowy może czytać każdy." else null
-            )
+            ),
+            atakTeam = Atak.canonicalTeam(f("AtakTeam"))
         )
     }
 

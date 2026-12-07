@@ -41,6 +41,8 @@ namespace FieldTakHub.Builder.Services
 
         public string Name { get; set; } = "BLUFOR";
         public string ColorHex { get; set; } = "#2684FF";
+        // Kolor zespołu w ATAK wybrany na karcie strony; pusty = „Automatycznie” (najbliższy kolorowi strony, AtakTeamSpec).
+        public string AtakTeam { get; set; } = "";
         public string PliStrategy { get; set; } = "Constant";
         public int ConstRateReliable { get; set; } = 0;
         public int ConstRateUnreliable { get; set; } = 1;
@@ -381,6 +383,9 @@ namespace FieldTakHub.Builder.Services
                 if (!string.IsNullOrWhiteSpace(f.CloudPackageUrl)) node["CloudPackageUrl"] = f.CloudPackageUrl.Trim();
                 if (PosterQrModeSpec.Normalize(f.PosterQrMode) != PosterQrModeSpec.None) node["PosterQrMode"] = PosterQrModeSpec.Normalize(f.PosterQrMode);
                 if (LanShareTokens.IsWellFormed(f.LanToken)) node["LanToken"] = f.LanToken;
+                // Kolor zespołu ATAK tylko wybrany ręcznie — „Automatycznie” nie zmienia pliku projektu ani skrótu paczek.
+                string atakTeam = AtakTeamSpec.Normalize(f.AtakTeam);
+                if (atakTeam.Length > 0) node[AtakTeamSpec.JsonKey] = atakTeam;
                 arr.Add(node);
             }
             return arr;
@@ -405,6 +410,7 @@ namespace FieldTakHub.Builder.Services
                 {
                     Name = GetStr(item, "Name", "name", idx == 0 ? "BLUFOR" : "OPFOR"),
                     ColorHex = GetStr(item, "ColorHex", "colorHex", idx == 0 ? "#2684FF" : "#EB4034"),
+                    AtakTeam = AtakTeamSpec.Normalize(GetStr(item, "AtakTeam", "atakTeam", "")),
                     PliStrategy = PositionReportingSpec.Normalize(GetStr(item, "PliStrategy", "pliStrategy", "Constant")),
                     ConstRateReliable = GetInt(item, "ConstRateReliable", "constRateReliable", 0),
                     ConstRateUnreliable = GetInt(item, "ConstRateUnreliable", "constRateUnreliable", 1),

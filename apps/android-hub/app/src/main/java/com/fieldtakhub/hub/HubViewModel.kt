@@ -790,7 +790,7 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     fun atakSettingsPreview(): List<AtakSetting> {
         val s = _state.value
         val pkg = s.active?.pkg ?: return emptyList()
-        return Atak.identitySettings(s.callsign.trim(), pkg.factionColor) + pkg.atakSettings
+        return Atak.identitySettings(s.callsign.trim(), pkg.resolvedAtakTeam) + pkg.atakSettings
     }
 
     fun injectAtakSettings() {

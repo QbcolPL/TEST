@@ -136,10 +136,39 @@ class CoreTest {
     }
 
     @Test
+    fun atakTeamClosestToTheSideColour() {
+        // Te same przypadki co AtakTeamTests.cs w Builderze (AtakTeamSpec.Nearest).
+        val cases = linkedMapOf(
+            "#2684FF" to "Blue", "#EB4034" to "Red", "#2ECC71" to "Green", "#F5B82E" to "Yellow", "#9B59B6" to "Purple",
+            "#FF9F43" to "Orange", "#E84393" to "Magenta", "#54A0FF" to "Blue", "#FF6B6B" to "Red", "#3498DB" to "Blue",
+            "#1E88E5" to "Blue", "#FFC107" to "Yellow", "#00897B" to "Teal", "#6D4C41" to "Brown", "#7B1FA2" to "Purple",
+            "#283593" to "Dark Blue", "#1B5E20" to "Dark Green", "#808080" to "White", "#000000" to "White", "#EEEEEE" to "White"
+        )
+        for ((hex, team) in cases) assertEquals(hex, team, Atak.nearestTeam(hex))
+        // Kolory, którymi ATAK rysuje zespoły, dają swój zespół.
+        for (t in Atak.TEAM_COLORS) assertEquals(t.name, t.name, Atak.nearestTeam("#%06X".format(t.rgb)))
+        assertEquals("Blue", Atak.nearestTeam("#FF2684FF"))
+        assertNull(Atak.nearestTeam("niebieski"))
+        assertNull(Atak.nearestTeam(null))
+    }
+
+    @Test
+    fun atakTeamNamesAndLabels() {
+        assertEquals(14, Atak.TEAM_COLORS.size)
+        assertEquals("Dark Blue", Atak.canonicalTeam(" dark blue "))
+        assertNull(Atak.canonicalTeam("Pink"))
+        assertNull(Atak.canonicalTeam(""))
+        assertEquals("Niebieski (Blue)", Atak.teamLabel("Blue"))
+        assertEquals("Granatowy (Dark Blue)", Atak.teamLabel("dark blue"))
+        assertEquals("Coś", Atak.teamLabel("Coś"))
+        val identity = Atak.identitySettings("Wilk 1", "dark green")
+        assertEquals("Dark Green", identity.first { it.key == "locationTeam" }.value)
+        assertTrue(Atak.identitySettings("Wilk 1", "Pink").none { it.key == "locationTeam" })
+        assertTrue(Atak.identitySettings("Wilk 1", null).none { it.key == "locationTeam" })
+    }
+
+    @Test
     fun atakLinksAndTeams() {
-        assertEquals("Blue", Atak.nearestTeam("#2684FF"))
-        assertEquals("Red", Atak.nearestTeam("#EB4034"))
-        assertEquals("White", Atak.nearestTeam("#EEEEEE"))
         val uri = Atak.preferenceUri(listOf(AtakSetting("locationCallsign", "string", "Wilk 1", "")))
         assertEquals("tak://com.atakmap.app/preference?key1=locationCallsign&type1=string&value1=Wilk%201", uri)
         assertTrue(Atak.isEnrollUri("tak://com.atakmap.app/enroll?host=10.0.0.5&username=wilk1&token=abc"))
@@ -308,11 +337,26 @@ class CoreTest {
         assertTrue(pkg.mesh!!.effectiveUrl()!!.startsWith("https://meshtastic.org/e/#"))
         assertEquals("Constant", pkg.atakSettings.first { it.key == "locationReportingStrategy" }.value)
         assertEquals(1, OpordParser.extractImages(html).size)
+        // Paczka bez pola AtakTeam (Builder sprzed grudnia 2026): zespół najbliższy kolorowi strony.
+        assertNull(pkg.atakTeam)
+        assertEquals("Blue", pkg.resolvedAtakTeam)
+
+        // Kolor zespołu wybrany w Builderze wygrywa z kolorem strony; nazwa, której ATAK nie zna, nie.
+        val chosen = FtakParser.inspect(zipFile(linkedMapOf("config.json" to config.replace("\"ColorHex\": \"#2684FF\", \"ChannelName\"", "\"ColorHex\": \"#2684FF\", \"AtakTeam\": \"Dark Green\", \"ChannelName\"").toByteArray())))
+        assertEquals("Dark Green", chosen.atakTeam)
+        assertEquals("Dark Green", chosen.resolvedAtakTeam)
+        val unknown = FtakParser.inspect(zipFile(linkedMapOf("config.json" to config.replace("\"ColorHex\": \"#2684FF\", \"ChannelName\"", "\"ColorHex\": \"#2684FF\", \"AtakTeam\": \"Pink\", \"ChannelName\"").toByteArray())))
+        assertNull(unknown.atakTeam)
+        assertEquals("Blue", unknown.resolvedAtakTeam)
 
         val offline = FtakParser.fromJsonText("{\"schemaVersion\":\"3.0\",\"eventName\":\"Gra\",\"activeFaction\":\"OPFOR\",\"factions\":[{\"Name\":\"OPFOR\",\"ColorHex\":\"#EB4034\",\"ChannelName\":\"OPFOR-MESH\",\"Psk\":\"\",\"OtsHost\":\"\",\"EmergencyPhone\":\"112\",\"VoiceChannels\":[]}]}")
         assertEquals(PackageKind.OFFLINE_QR, offline.kind)
         assertEquals("OPFOR", offline.faction)
         assertEquals("112", offline.emergencyPhone)
+        assertEquals("Red", offline.resolvedAtakTeam)
+        // Kod offline z Buildera ma AtakTeam przy stronie (factions[0]).
+        val offlineChosen = FtakParser.fromJsonText("{\"schemaVersion\":\"3.0\",\"eventName\":\"Gra\",\"activeFaction\":\"OPFOR\",\"factions\":[{\"Name\":\"OPFOR\",\"ColorHex\":\"#EB4034\",\"AtakTeam\":\"Maroon\",\"ChannelName\":\"OPFOR-MESH\",\"Psk\":\"\",\"VoiceChannels\":[]}]}")
+        assertEquals("Maroon", offlineChosen.resolvedAtakTeam)
 
         val opordOnly = FtakParser.fromJsonText(opord)
         assertEquals(PackageKind.OPORD_ONLY, opordOnly.kind)

@@ -26,9 +26,12 @@ ale link przyjmie dopiero po wczytaniu mapy — wtedy trzeba wysłać go jeszcze
 szedł z typem `application/zip`, a ATAK dokleja do nazwy rozszerzenie znanego typu (`ImportFileDownloader`) — GPX
 przychodził jako `punkty_taktyczne.gpx.zip` i żaden importer go nie przyjmował. Tak samo KML, KMZ, `.pref` i mapy.
 
-**Poprawka.** Jako zip idą tylko paczki danych (`.zip`, `.dpk`); reszta jako `application/octet-stream`, którego
-ATAK nie zna, więc zostawia nazwę i importuje plik po jego rozszerzeniu (`.gpx`, `.kml`, `.kmz`, `.pref`, `.sqlite`,
-`.mbtiles`). Dotyczy „Mapa: …” w oknie przekazywania do ATAK i „Do ATAK” przy warstwach mapy w rozkazie.
+**Poprawka.** Jako zip idą tylko paczki danych (`.zip`, `.dpk`); reszta jako `application/octet-stream`.
+Dotyczy „Mapa: …” w oknie przekazywania do ATAK i „Do ATAK” przy warstwach mapy w rozkazie.
+
+> **Błędna — poprawiona w 1.1.2.** `application/octet-stream` ATAK zna jako typ GML i dopisywał `.gml`
+> („Nie zaimportowano nieobsługiwanego pliku: punkty_taktyczne.gpx.gml”). Opis i właściwe typy:
+> [`ANDROID_1_1_2.md`](ANDROID_1_1_2.md).
 
 ## Kod
 

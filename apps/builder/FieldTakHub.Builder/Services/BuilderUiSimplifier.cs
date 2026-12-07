@@ -46,6 +46,8 @@ namespace FieldTakHub.Builder.Services
     {
         public string Name { get; set; } = "BLUFOR";
         public string ColorHex { get; set; } = "#2684FF";
+        /// <summary>Kolor zespołu ATAK wybrany na karcie strony; pusty = najbliższy kolorowi strony (Shell.AtakTeamSpec).</summary>
+        public string AtakTeam { get; set; } = "";
         public string ChannelName { get; set; } = "BLUFOR-MESH";
         public string Psk { get; set; } = "";
         public string ChannelUrl { get; set; } = "";
@@ -482,11 +484,14 @@ namespace FieldTakHub.Builder.Services
 
             // Skrót rozkazu z pierwszego dnia w rozkazie (wcześniej z dawnych pól ogólnych, nieaktualnych od czasu dni).
             var opordSummaryNode = OpordExport.Summary(opordModel);
+            // Kolor zespołu ATAK: wybrany na karcie strony albo najbliższy kolorowi strony — telefon ustawia go w ATAK.
+            string atakTeam = Shell.AtakTeamSpec.Resolve(fac.AtakTeam, fac.ColorHex);
 
             JsonObject MakeFactionNode() => new JsonObject
             {
                 ["Name"] = fac.Name,
                 ["ColorHex"] = fac.ColorHex,
+                ["AtakTeam"] = atakTeam,
                 ["ChannelName"] = fac.ChannelName,
                 ["Psk"] = fac.Psk,
                 ["ChannelUrl"] = deepLinkUrl,
@@ -514,6 +519,7 @@ namespace FieldTakHub.Builder.Services
                 ["activeFaction"] = fac.Name,
                 ["Name"] = fac.Name,
                 ["ColorHex"] = fac.ColorHex,
+                ["AtakTeam"] = atakTeam,
                 ["ChannelName"] = fac.ChannelName,
                 ["Psk"] = fac.Psk,
                 ["ChannelUrl"] = deepLinkUrl,
@@ -901,6 +907,7 @@ namespace FieldTakHub.Builder.Services
                     {
                         ["Name"] = fac.Name,
                         ["ColorHex"] = fac.ColorHex,
+                        ["AtakTeam"] = Shell.AtakTeamSpec.Resolve(fac.AtakTeam, fac.ColorHex),
                         ["ChannelName"] = fac.ChannelName,
                         ["Psk"] = fac.Psk,
                         ["ChannelUrl"] = BuildMeshtasticChannelSetUrl(fac),

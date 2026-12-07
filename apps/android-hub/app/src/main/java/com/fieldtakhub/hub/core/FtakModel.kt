@@ -100,10 +100,16 @@ data class HubPackage(
     val opordHtmlEntry: String?,
     val atakSettings: List<AtakSetting>,
     val atakTarget: VersionRequirement?,
-    val notes: List<String>
+    val notes: List<String>,
+    /** ATAK team chosen in Builder for this side (config.json "AtakTeam"); null in packages from older Builders. */
+    val atakTeam: String? = null
 ) {
     val hasDeployment: Boolean
         get() = kind != PackageKind.OPORD_ONLY
+
+    /** Team the phone sets in ATAK: the one from Builder, otherwise the closest to the side colour. */
+    val resolvedAtakTeam: String?
+        get() = atakTeam ?: Atak.nearestTeam(factionColor)
 
     val hasOpord: Boolean get() = opord != null && opord.days.isNotEmpty()
 

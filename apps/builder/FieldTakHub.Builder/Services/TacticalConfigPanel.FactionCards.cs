@@ -247,6 +247,21 @@ namespace FieldTakHub.Builder.Services
             colorLabel.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground)) { Source = colorBtn });
             colorBtn.Content = colorContent;
             colorBtn.Margin = new Thickness(8, 0, 0, 0);
+
+            // Kolor zespołu w ATAK: ATAK ma tylko 14 kolorów — obok listy widać, który z nich telefon ustawi w ATAK.
+            var atakTeamDot = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), BorderBrush = Brushes.White, BorderThickness = new Thickness(1), Margin = new Thickness(10, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+            var atakTeamText = CardText("", 12, BrushMutedText);
+            var atakTeamResult = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            atakTeamResult.Children.Add(atakTeamDot);
+            atakTeamResult.Children.Add(atakTeamText);
+            void UpdateAtakTeam()
+            {
+                string team = AtakTeamSpec.Resolve(fac.AtakTeam, fac.ColorHex);
+                atakTeamDot.Background = BrushFromHex(AtakTeamSpec.HexOf(team), Color.FromRgb(255, 255, 255));
+                atakTeamText.Text = AtakTeamSpec.ResultText(team, IsEnglishUi());
+            }
+            UpdateAtakTeam();
+
             colorBtn.Click += (_, __) =>
             {
                 string picked = ShowRgbColorPickerDialog(win, fac.Name, fac.ColorHex);
@@ -255,10 +270,20 @@ namespace FieldTakHub.Builder.Services
                 var brush = BrushFromHex(picked, Color.FromRgb(38, 132, 255));
                 swatch.Background = brush;
                 dot.Background = brush;
+                UpdateAtakTeam();
                 MarkDirty();
                 SyncActiveFactionToDefaultModel();
             };
             AddCardRow(rows, BuilderI18n.T("Nazwa strony", "Faction name"), Pair(nameBox, colorBtn));
+
+            var atakTeamCombo = CardCombo(win, AtakTeamSpec.Choices(english), AtakTeamSpec.ChoiceFor(fac.AtakTeam, english), v =>
+            {
+                fac.AtakTeam = AtakTeamSpec.FromChoice(v);
+                SyncActiveFactionToDefaultModel();
+                UpdateAtakTeam();
+            });
+            BuilderShell.SetLiveToolTip(atakTeamCombo, AtakTeamSpec.ToolTip(english));
+            AddCardRow(rows, BuilderI18n.T("Kolor w ATAK", "ATAK team colour"), Pair(atakTeamCombo, atakTeamResult));
 
             // ── Kanał Meshtastic: nazwa i nowy klucz; szczegóły kanału są pod „zmień” przy radiu ──
             var chNameCheck = CheckLine();

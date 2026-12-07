@@ -41,6 +41,7 @@ Z folderu `source` do paczki trafiają tylko pliki `.apk`, `.zip`, `.mbtiles`, `
   "activeFaction": "BLUFOR",
   "Name": "BLUFOR",
   "ColorHex": "#2684FF",
+  "AtakTeam": "Blue",
   "ChannelName": "BLUFOR-MESH",
   "Psk": "<klucz kanału, Base64>",
   "ChannelUrl": "https://meshtastic.org/e/#…",
@@ -64,6 +65,13 @@ Z folderu `source` do paczki trafiają tylko pliki `.apk`, `.zip`, `.mbtiles`, `
 
 `neverExpires` jest `true`, gdy ważność paczki to 0 h; wtedy `expiresAt` leży 100 lat w przyszłości. Blok `security`
 ma tylko paczka podpisana.
+
+`AtakTeam` (od grudnia 2026) — kolor zespołu, który telefon ustawia w ATAK (`locationTeam`), jedna z 14 nazw ATAK:
+`White`, `Yellow`, `Orange`, `Magenta`, `Red`, `Maroon`, `Purple`, `Dark Blue`, `Blue`, `Cyan`, `Teal`, `Green`,
+`Dark Green`, `Brown`. Builder zapisuje kolor wybrany na karcie strony („Kolor w ATAK”) albo najbliższy kolorowi strony
+`ColorHex`. Paczki bez tego pola (starsze) i z nazwą, której ATAK nie zna, dostają w telefonie zespół najbliższy
+`ColorHex` — tą samą regułą co w Builderze (opis w [`ANDROID_1_1_2.md`](ANDROID_1_1_2.md)). Kod offline ma to pole
+przy stronie (`factions[0]`).
 
 `buildInputSha256` (od etapu 5) — skrót SHA-256 tego, z czego Builder zbudował paczkę: nazwy wydarzenia, ważności,
 ustawień strony, rozkazu OPORD i plików strony z folderu `source` (opis w

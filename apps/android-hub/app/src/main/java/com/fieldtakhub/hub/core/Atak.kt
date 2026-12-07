@@ -17,15 +17,31 @@ object Atak {
     val PACKAGE_CANDIDATES = listOf("com.atakmap.app.civ", "com.atakmap.app.mil", "com.atakmap.app")
     val DEEP_LINK_MIN = Version(listOf(5, 1))
 
-    data class TeamColor(val name: String, val rgb: Int)
+    /** ATAK team: locationTeam value, Polish name and the colour ATAK draws it with (Icon2525cIconAdapter.teamToColor). */
+    data class TeamColor(val name: String, val label: String, val rgb: Int)
 
+    /** The 14 teams of ATAK (res/values/arrays.xml, squad_values), in ATAK's order. Builder: AtakTeamSpec.Teams. */
     val TEAM_COLORS = listOf(
-        TeamColor("White", 0xFFFFFF), TeamColor("Yellow", 0xFFFF00), TeamColor("Orange", 0xFF8000),
-        TeamColor("Magenta", 0xFF00FF), TeamColor("Red", 0xFF0000), TeamColor("Maroon", 0x800000),
-        TeamColor("Purple", 0x800080), TeamColor("Dark Blue", 0x00008B), TeamColor("Blue", 0x0000FF),
-        TeamColor("Cyan", 0x00FFFF), TeamColor("Teal", 0x008080), TeamColor("Green", 0x00FF00),
-        TeamColor("Dark Green", 0x006400), TeamColor("Brown", 0xA52A2A)
+        TeamColor("White", "Biały", 0xFFFFFF), TeamColor("Yellow", "Żółty", 0xFFFF00),
+        TeamColor("Orange", "Pomarańczowy", 0xFF7700), TeamColor("Magenta", "Fuksja", 0xFF00FF),
+        TeamColor("Red", "Czerwony", 0xFF0000), TeamColor("Maroon", "Bordowy", 0x7F0000),
+        TeamColor("Purple", "Fioletowy", 0x7F007F), TeamColor("Dark Blue", "Granatowy", 0x00007F),
+        TeamColor("Blue", "Niebieski", 0x0000FF), TeamColor("Cyan", "Cyjan", 0x00FFFF),
+        TeamColor("Teal", "Morski", 0x007F7F), TeamColor("Green", "Zielony", 0x00FF00),
+        TeamColor("Dark Green", "Ciemnozielony", 0x007F00), TeamColor("Brown", "Brązowy", 0xA0714F)
     )
+
+    /** ATAK's spelling of a team name ("dark blue" → "Dark Blue"), or null for anything ATAK does not know. */
+    fun canonicalTeam(value: String?): String? {
+        val v = value?.trim().orEmpty()
+        return TEAM_COLORS.firstOrNull { it.name.equals(v, ignoreCase = true) }?.name
+    }
+
+    /** "Niebieski (Blue)" for the user; an unknown value as it is. */
+    fun teamLabel(team: String?): String {
+        val t = TEAM_COLORS.firstOrNull { it.name.equals(team?.trim(), ignoreCase = true) } ?: return team.orEmpty()
+        return "${t.label} (${t.name})"
+    }
 
     fun parseHexColor(hex: String?): Int? {
         val h = hex?.trim()?.removePrefix("#") ?: return null
@@ -38,33 +54,75 @@ object Atak {
         return six.toIntOrNull(16)
     }
 
-    /** Hue (0-360), saturation and value (0-1). */
-    private fun hsv(rgb: Int): DoubleArray {
-        val r = ((rgb shr 16) and 0xFF) / 255.0
-        val g = ((rgb shr 8) and 0xFF) / 255.0
-        val b = (rgb and 0xFF) / 255.0
-        val max = maxOf(r, g, b)
-        val min = minOf(r, g, b)
-        val d = max - min
-        val h = when {
-            d == 0.0 -> 0.0
-            max == r -> 60.0 * (((g - b) / d) % 6.0)
-            max == g -> 60.0 * ((b - r) / d + 2.0)
-            else -> 60.0 * ((r - g) / d + 4.0)
-        }.let { if (it < 0) it + 360.0 else it }
-        return doubleArrayOf(h, if (max == 0.0) 0.0 else d / max, max)
+    /** OKLab lightness, chroma and hue angle (degrees) of an sRGB colour. */
+    private class Lch(val l: Double, val c: Double, val h: Double)
+
+    private fun linear(channel: Int): Double {
+        val c = channel / 255.0
+        return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
     }
 
-    /** ATAK team (locationTeam) closest to the faction colour from Builder, compared by hue first. */
+    private fun lch(rgb: Int): Lch {
+        val r = linear((rgb shr 16) and 0xFF)
+        val g = linear((rgb shr 8) and 0xFF)
+        val b = linear(rgb and 0xFF)
+        val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        val lightness = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+        val a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        val bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        var h = Math.atan2(bb, a) * 180.0 / Math.PI
+        if (h < 0) h += 360.0
+        return Lch(lightness, Math.sqrt(a * a + bb * bb), h)
+    }
+
+    /** Below this OKLab chroma a colour counts as grey: ATAK has no grey or black team, so it gets White. */
+    private const val NEUTRAL_CHROMA = 0.035
+
+    /**
+     * Reference shades of each team (White apart): the colour ATAK draws, then shades people usually pick for that
+     * colour. ATAK's own colours are pure (#0000FF, #00007F), while a "blue" side is rather #2684FF — compared with
+     * ATAK's colours alone, a typical side colour often landed in the dark variant or a neighbouring hue.
+     * Builder: AtakTeamSpec — the same list and rule.
+     */
+    private val TEAM_REFERENCES: List<Pair<String, Lch>> = listOf(
+        "Yellow" to listOf(0xFFFF00, 0xFFEB3B, 0xF1C40F),
+        "Orange" to listOf(0xFF7700, 0xFF9800, 0xE67E22),
+        "Magenta" to listOf(0xFF00FF, 0xE84393),
+        "Red" to listOf(0xFF0000, 0xF44336, 0xE74C3C),
+        "Maroon" to listOf(0x7F0000, 0x8E1B1B),
+        "Purple" to listOf(0x7F007F, 0x9C27B0, 0x8E44AD),
+        "Dark Blue" to listOf(0x00007F, 0x0D47A1, 0x1A237E),
+        "Blue" to listOf(0x0000FF, 0x2196F3, 0x2684FF),
+        "Cyan" to listOf(0x00FFFF, 0x00BCD4),
+        "Teal" to listOf(0x007F7F, 0x009688),
+        "Green" to listOf(0x00FF00, 0x4CAF50, 0x2ECC71),
+        "Dark Green" to listOf(0x007F00, 0x1B5E20, 0x2E7D32),
+        "Brown" to listOf(0xA0714F, 0x795548, 0x8B4513)
+    ).flatMap { (team, shades) -> shades.map { team to lch(it) } }
+
+    /**
+     * ATAK team (locationTeam) for a side colour from Builder, for packages without AtakTeam (Builder before
+     * December 2026). Grey → White; otherwise the team of the closest reference shade in OKLCh: hue first
+     * (2 × difference / 180°), then lightness, then half the chroma difference.
+     */
     fun nearestTeam(hex: String?): String? {
         val rgb = parseHexColor(hex) ?: return null
-        val c = hsv(rgb)
-        if (c[1] < 0.2) return "White"
-        return TEAM_COLORS.filter { it.name != "White" }.minByOrNull { team ->
-            val t = hsv(team.rgb)
-            val dh = Math.abs(c[0] - t[0]).let { if (it > 180) 360 - it else it }
-            dh / 180.0 * 3.0 + Math.abs(c[2] - t[2]) + Math.abs(c[1] - t[1]) * 0.5
-        }?.name
+        val c = lch(rgb)
+        if (c.c < NEUTRAL_CHROMA) return "White"
+        var best: String? = null
+        var bestScore = Double.MAX_VALUE
+        for ((team, t) in TEAM_REFERENCES) {
+            var dh = Math.abs(c.h - t.h)
+            if (dh > 180.0) dh = 360.0 - dh
+            val score = 2.0 * dh / 180.0 + Math.abs(c.l - t.l) + 0.5 * Math.abs(c.c - t.c)
+            if (score < bestScore) {
+                bestScore = score
+                best = team
+            }
+        }
+        return best
     }
 
     fun preferenceUri(settings: List<AtakSetting>): String {
@@ -81,16 +139,27 @@ object Atak {
 
     fun importUri(url: String): String = "tak://com.atakmap.app/import?url=" + Codec.percentEncode(url)
 
+    /** Content-Type for files ATAK does not recognise by type: ATAK adds no extension and keeps the file's name. */
+    const val UNKNOWN_TYPE = "application/x-fieldtakhub"
+
     /**
      * Content-Type of a file ATAK downloads through [importUri]. ATAK names the download after the last part of the
-     * URL and adds the extension of a Content-Type it knows (ImportFileDownloader): a GPX served as application/zip
-     * arrived as "punkty_taktyczne.gpx.zip" and ATAK refused it as an unsupported file. Only data packages go as zip;
-     * anything else goes as application/octet-stream, which ATAK leaves alone and imports by the file's own extension
-     * (.gpx, .kml, .kmz, .pref, .sqlite, .mbtiles).
+     * URL and appends the extension of the first type in its own table (ResourceFile.MIMEType) whose Content-Type
+     * matches, unless the name already ends with it (ImportFileDownloader). So each file goes either as the type ATAK
+     * maps back to the file's own extension, or as a type ATAK does not know:
+     *  - application/zip as "punkty_taktyczne.gpx" arrived as "punkty_taktyczne.gpx.zip" (1.1.0),
+     *  - application/octet-stream is GML for ATAK (listed before GPX) and gave "punkty_taktyczne.gpx.gml" (1.1.1);
+     * ATAK refused both as unsupported files. Data packages (.dpk) keep application/zip: ATAK names them .dpk.zip and
+     * imports them as zip data packages, as before. ATAK compares the extension case-sensitively, so "TRASA.GPX" goes
+     * as an unknown type (sent as GPX it would become "TRASA.GPX.gpx"); ATAK's importers ignore the case.
      */
-    fun downloadType(name: String): String =
-        if (name.endsWith(".zip", ignoreCase = true) || name.endsWith(".dpk", ignoreCase = true)) "application/zip"
-        else "application/octet-stream"
+    fun downloadType(name: String): String = when {
+        name.endsWith(".zip", ignoreCase = true) || name.endsWith(".dpk", ignoreCase = true) -> "application/zip"
+        name.endsWith(".gpx") -> "application/gpx+xml"
+        name.endsWith(".kml") -> "application/vnd.google-earth.kml+xml"
+        name.endsWith(".kmz") -> "application/vnd.google-earth.kmz"
+        else -> UNKNOWN_TYPE
+    }
 
     fun isEnrollUri(text: String?): Boolean {
         val t = text?.trim() ?: return false
@@ -102,11 +171,11 @@ object Atak {
     fun enrollHost(text: String?): String? =
         text?.let { Codec.parseQuery(it.substringAfter('?', ""))["host"] }
 
-    /** Callsign and team colour. */
-    fun identitySettings(callsign: String, factionColor: String?): List<AtakSetting> {
+    /** Callsign and team colour; [team] is the package's team (HubPackage.resolvedAtakTeam). */
+    fun identitySettings(callsign: String, team: String?): List<AtakSetting> {
         val out = ArrayList<AtakSetting>()
         if (callsign.isNotBlank()) out += AtakSetting("locationCallsign", "string", callsign, "Callsign")
-        nearestTeam(factionColor)?.let { out += AtakSetting("locationTeam", "string", it, "Kolor zespołu") }
+        canonicalTeam(team)?.let { out += AtakSetting("locationTeam", "string", it, "Kolor zespołu") }
         return out
     }
 

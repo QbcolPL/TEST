@@ -50,6 +50,7 @@ import com.fieldtakhub.hub.CheckState
 import com.fieldtakhub.hub.HubState
 import com.fieldtakhub.hub.HubViewModel
 import com.fieldtakhub.hub.SharePhase
+import com.fieldtakhub.hub.core.Atak
 import com.fieldtakhub.hub.core.Callsign
 import com.fieldtakhub.hub.core.Codec
 import com.fieldtakhub.hub.core.MeshChannel
@@ -184,7 +185,8 @@ private fun InjectDialog(state: HubState, vm: HubViewModel) {
                 for (s in settings) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
                         Text(s.label, color = Hub.TextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(s.value, color = Hub.Text, fontFamily = Mono, fontSize = 13.sp)
+                        // Kolor zespołu po polsku z nazwą, którą pokazuje ATAK: „Niebieski (Blue)”.
+                        Text(if (s.key == "locationTeam") Atak.teamLabel(s.value) else s.value, color = Hub.Text, fontFamily = Mono, fontSize = 13.sp)
                     }
                 }
                 Spacer(Modifier.height(6.dp))

@@ -119,7 +119,7 @@ fun CheatSheetScreen(state: HubState, vm: HubViewModel) {
             KeyValue("Callsign (ATAK)", state.callsign.ifBlank { "—" })
             KeyValue("Meshtastic", if (state.callsign.isBlank()) "—" else "${Callsign.longName(state.callsign)} [${state.shortName}]", mono = true)
             active?.let { p ->
-                KeyValue("Strona", listOf(p.faction, Atak.nearestTeam(p.factionColor)?.let { "zespół ATAK: $it" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" })
+                KeyValue("Strona", listOf(p.faction, p.resolvedAtakTeam?.let { "zespół ATAK: ${Atak.teamLabel(it)}" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "—" })
                 p.server?.let { KeyValue("Serwer TAK", it.endpoint, mono = true) }
             }
         }

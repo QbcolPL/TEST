@@ -1,5 +1,17 @@
 # Zmiany
 
+## Aplikacja Android 1.1.2 i Builder: warstwy GPX w ATAK, kolor zespołu z karty strony
+
+- Warstwy `.gpx`, `.kml`, `.kmz` trafiają do ATAK pod własną nazwą. Poprawka z 1.1.1 była błędna: typ
+  `application/octet-stream` ATAK zna jako GML i dopisywał `.gml` („…gpx.gml”, nieobsługiwany plik). Każdy plik idzie
+  teraz z typem, który ATAK zamienia na jego własne rozszerzenie, albo z typem, którego ATAK nie zna.
+- Builder: na karcie strony wiersz „Kolor w ATAK” — „Automatycznie” (najbliższy kolorowi strony) albo jeden
+  z 14 kolorów ATAK; obok widać, który kolor telefon ustawi. Wynik trafia do paczki (`AtakTeam` w `config.json`).
+- Telefon ustawia w ATAK kolor z paczki; dla starszych paczek dobiera najbliższy kolorowi strony nową regułą,
+  tą samą co Builder (wcześniej np. różowe i malinowe strony dostawały czerwony). Kolor widać po polsku w kroku 2
+  i w ściągawce.
+- Opis: `docs/ANDROID_1_1_2.md`.
+
 ## Aplikacja Android 1.1.1: ATAK pyta tylko raz; warstwy GPX, KML i KMZ trafiają do ATAK
 
 - ATAK nie pyta już o zastosowanie zewnętrznej konfiguracji po każdym powrocie do niego. ATAK powtarzał link `tak://`,
@@ -7,6 +19,7 @@
   podaje jako nowe zlecenie, wykonywane raz. Gdy ATAK był wyłączony, link wysyła się ponownie po wczytaniu mapy.
 - Pliki do ATAK (warstwy `.gpx`, `.kml`, `.kmz`, ustawienia `.pref`, mapy) idą z typem, przy którym ATAK zachowuje
   ich nazwę. Wcześniej ATAK dostawał np. `punkty_taktyczne.gpx.zip` i odrzucał go jako nieobsługiwany plik.
+  (Błędnie — poprawione w 1.1.2.)
 - Opis: `docs/ANDROID_1_1_1.md`.
 
 ## Builder — programator płytek USB, etap 1: ekran z projektu, płytka sprawdzana po restarcie

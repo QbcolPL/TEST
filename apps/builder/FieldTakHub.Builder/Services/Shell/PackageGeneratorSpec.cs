@@ -530,6 +530,7 @@ internal static class WorkspaceSnapshotSpec
                 {
                     Name = Fallback(Str(item, "Name", "name"), "BLUFOR"),
                     ColorHex = Fallback(Str(item, "ColorHex", "colorHex"), "#2684FF"),
+                    AtakTeam = AtakTeamSpec.Normalize(Str(item, AtakTeamSpec.JsonKey, "atakTeam")),
                     ChannelName = Str(item, "ChannelName", "channelName").Trim(),
                     Psk = Str(item, "Psk", "psk").Trim(),
                     ChannelUrl = Str(item, "ChannelUrl", "channelUrl").Trim(),

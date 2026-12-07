@@ -39,6 +39,10 @@ internal static class PackageInputSpec
             JsonNode? node = side?[key];
             sb.Append(key).Append('=').Append(node == null ? "null" : node.ToJsonString()).Append('\n');
         }
+        // Kolor zespołu ATAK wybrany ręcznie. Przy „Automatycznie” pola nie ma — wynika z ColorHex, a paczki zbudowane
+        // przed tym polem nie wyglądają po aktualizacji na nieaktualne.
+        string atakTeam = AtakTeamSpec.Normalize(side?[AtakTeamSpec.JsonKey]?.ToString());
+        if (atakTeam.Length > 0) sb.Append(AtakTeamSpec.JsonKey).Append('=').Append(atakTeam).Append('\n');
         return sb.ToString();
     }
 
