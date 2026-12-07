@@ -450,6 +450,7 @@ private fun MapView(source: StoredPackage, days: List<OpordDay>, vm: HubViewMode
         Spacer(Modifier.height(10.dp))
         HubPanel {
             Text("Warstwy mapy w paczce", color = Hub.Text, fontWeight = FontWeight.SemiBold)
+            Text("ATAK zapyta o import — zatwierdź „Tak”. Gdy dopiero się uruchamiał, wyślij jeszcze raz po wczytaniu mapy.", color = Hub.TextDim, fontSize = 12.sp)
             for (o in overlays) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(o.substringAfterLast('/'), color = Hub.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))

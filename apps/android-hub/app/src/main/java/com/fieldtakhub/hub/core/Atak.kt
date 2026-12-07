@@ -81,6 +81,17 @@ object Atak {
 
     fun importUri(url: String): String = "tak://com.atakmap.app/import?url=" + Codec.percentEncode(url)
 
+    /**
+     * Content-Type of a file ATAK downloads through [importUri]. ATAK names the download after the last part of the
+     * URL and adds the extension of a Content-Type it knows (ImportFileDownloader): a GPX served as application/zip
+     * arrived as "punkty_taktyczne.gpx.zip" and ATAK refused it as an unsupported file. Only data packages go as zip;
+     * anything else goes as application/octet-stream, which ATAK leaves alone and imports by the file's own extension
+     * (.gpx, .kml, .kmz, .pref, .sqlite, .mbtiles).
+     */
+    fun downloadType(name: String): String =
+        if (name.endsWith(".zip", ignoreCase = true) || name.endsWith(".dpk", ignoreCase = true)) "application/zip"
+        else "application/octet-stream"
+
     fun isEnrollUri(text: String?): Boolean {
         val t = text?.trim() ?: return false
         if (!t.startsWith("tak://com.atakmap.app/enroll", ignoreCase = true)) return false

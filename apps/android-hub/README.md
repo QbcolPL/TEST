@@ -44,5 +44,8 @@ Wersje: Gradle 8.14.3 (wrapper), Android Gradle Plugin 8.13.2, Kotlin 2.2.21, Co
 ## Ograniczenia systemowe
 
 - Każdą instalację APK i każdą zmianę ustawień ATAK / Meshtastic użytkownik potwierdza w oknie tej aplikacji — Android nie pozwala inaczej (poza telefonami zarządzanymi przez MDM).
+- ATAK powtarza link `tak://`, którym go uruchomiono, przy każdym odtworzeniu okna — dlatego aplikacja otwiera ATAK
+  najpierw zwykłym skrótem, a link (ustawienia, import, rejestracja) podaje jako nowe zlecenie. Wyłączony ATAK
+  przyjmuje link dopiero po wczytaniu mapy; wtedy wysyła się go jeszcze raz.
 - Meshtastic od 2.8 nie udostępnia innym aplikacjom zmiany nazwy radia — długą i krótką nazwę ustawia się raz ręcznie (aplikacja kopiuje skrót do schowka i otwiera Meshtastic).
 - Hotspot do dzielenia się paczką tworzy system (losowa nazwa i hasło). Odbiór automatyczny działa od Androida 10; na starszych telefon łączy się ręcznie.

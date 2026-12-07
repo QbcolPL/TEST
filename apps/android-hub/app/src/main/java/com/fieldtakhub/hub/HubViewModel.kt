@@ -822,15 +822,29 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        startIntent(Intents.view(Atak.preferenceUri(settings), atak.packageName), null, "ATAK nie obsłużył linku ustawień.")
+        openInAtak(Atak.preferenceUri(settings), atak, "ATAK nie obsłużył linku ustawień.")
         markDone("atak_identity")
+    }
+
+    /**
+     * tak:// link to ATAK. ATAK keeps the link it was started with and applies it again each time Android creates its
+     * screen anew (ATAKActivity.onStart and onResume): started cold by the settings link, ATAK asked about applying
+     * the external configuration after every return to it. So ATAK always starts from its launcher intent and the link
+     * comes in as a new intent, which ATAK handles once. If ATAK was not running, it handles the link only after it
+     * has loaded the map — the user then sends it once more ("Ponów").
+     */
+    private fun openInAtak(uri: String, atak: InstalledApp, failMessage: String) {
+        commandChannel.trySend(
+            UiCommand.Launch(Intents.view(uri, atak.packageName), null, failMessage, AppInspector.launchIntent(ctx, atak.packageName))
+        )
     }
 
     fun injectEnrollment() {
         val pkg = _state.value.active?.pkg ?: return
         val uri = pkg.enrollmentUri ?: return
         val atak = AppInspector.findAtak(ctx)
-        startIntent(Intents.view(uri, atak?.packageName), Intents.view(uri), "ATAK nie jest zainstalowany.")
+        if (atak != null) openInAtak(uri, atak, "ATAK nie obsłużył linku rejestracji.")
+        else startIntent(Intents.view(uri), null, "ATAK nie jest zainstalowany.")
         markDone("atak_enroll")
     }
 
@@ -870,10 +884,10 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun publishForAtak(file: File, name: String, atak: InstalledApp) {
         val port = withContext(Dispatchers.IO) { LocalServer.ensureStarted() }
-        val share = LocalServer.publish(file, name, "application/zip", ttlMs = 15L * 60 * 1000, maxDownloads = 3, deleteAfter = true)
+        val share = LocalServer.publish(file, name, Atak.downloadType(name), ttlMs = 15L * 60 * 1000, maxDownloads = 3, deleteAfter = true)
         TransferService.start(ctx, "Przekazywanie do ATAK: $name")
         val url = "http://127.0.0.1:$port${share.path}"
-        startIntent(Intents.view(Atak.importUri(url), atak.packageName), null, "ATAK nie obsłużył importu.")
+        openInAtak(Atak.importUri(url), atak, "ATAK nie obsłużył importu.")
     }
 
     fun injectMeshChannel() {

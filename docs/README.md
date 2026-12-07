@@ -40,6 +40,7 @@ Aplikacja Android:
 
 1. [Etap 1](ANDROID_ETAP1.md) — rozkaz w układzie wydruku z Buildera, kanały dnia bez powtórzeń, rozkaz przez Wi-Fi
    z dokumentem i mapą; grafiki z paczki w aplikacji i w Builderze.
+2. [Wersja 1.1.1](ANDROID_1_1_1.md) — ATAK pyta o ustawienia tylko raz; warstwy GPX, KML i KMZ importują się w ATAK.
 
 Generator map:
 

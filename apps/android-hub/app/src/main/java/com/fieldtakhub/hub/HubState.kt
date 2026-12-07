@@ -88,5 +88,14 @@ data class HubState(
 }
 
 sealed class UiCommand {
-    data class Launch(val intent: Intent, val fallback: Intent? = null, val failMessage: String? = null) : UiCommand()
+    /**
+     * [before]: started together with [intent], under it (Activity.startActivities). For tak:// links it is ATAK's
+     * launcher intent, so ATAK never starts from the link itself — see HubViewModel.openInAtak.
+     */
+    data class Launch(
+        val intent: Intent,
+        val fallback: Intent? = null,
+        val failMessage: String? = null,
+        val before: Intent? = null
+    ) : UiCommand()
 }

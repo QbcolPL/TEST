@@ -45,7 +45,8 @@ class MainActivity : ComponentActivity() {
         when (command) {
             is UiCommand.Launch -> {
                 try {
-                    startActivity(command.intent)
+                    val before = command.before
+                    if (before != null) startActivities(arrayOf(before, command.intent)) else startActivity(command.intent)
                 } catch (e: ActivityNotFoundException) {
                     val fallback = command.fallback
                     val opened = fallback != null && try {

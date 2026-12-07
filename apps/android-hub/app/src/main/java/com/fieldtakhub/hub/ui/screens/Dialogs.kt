@@ -189,7 +189,11 @@ private fun InjectDialog(state: HubState, vm: HubViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 SecondaryButton("Wyślij do ATAK", ImageVector.vectorResource(R.drawable.ic_inject_sync_cyan), Modifier.fillMaxWidth(), enabled = state.callsign.isNotBlank()) { vm.injectAtakSettings() }
-                Text("ATAK pokaże okno z listą zmian — zatwierdź je.", color = Hub.TextDim, fontSize = 12.sp)
+                Text(
+                    "ATAK zapyta raz, czy zastosować ustawienia — zatwierdź. Jeśli ATAK dopiero się uruchamiał i nie zapytał, " +
+                        "poczekaj, aż wczyta mapę, wróć tutaj i wyślij jeszcze raz.",
+                    color = Hub.TextDim, fontSize = 12.sp
+                )
             }
 
             // 3. Server and data packages
@@ -217,6 +221,11 @@ private fun InjectDialog(state: HubState, vm: HubViewModel) {
                 }
                 if (server == null && pkg.atakImports.isEmpty() && pkg.overlays.isEmpty()) {
                     Text("Paczka nie zawiera serwera ani paczek danych (gra tylko przez mesh).", color = Hub.TextDim, fontSize = 13.sp)
+                } else {
+                    Text(
+                        "ATAK pyta o każdy import — zatwierdź „Tak”. Jeśli dopiero się uruchamiał i nie zapytał, naciśnij „Ponów”, gdy wczyta mapę.",
+                        color = Hub.TextDim, fontSize = 12.sp
+                    )
                 }
             }
 

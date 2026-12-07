@@ -1,5 +1,14 @@
 # Zmiany
 
+## Aplikacja Android 1.1.1: ATAK pyta tylko raz; warstwy GPX, KML i KMZ trafiają do ATAK
+
+- ATAK nie pyta już o zastosowanie zewnętrznej konfiguracji po każdym powrocie do niego. ATAK powtarzał link `tak://`,
+  którym go uruchomiono, przy każdym odtworzeniu okna; aplikacja otwiera go teraz najpierw zwykłym skrótem, a link
+  podaje jako nowe zlecenie, wykonywane raz. Gdy ATAK był wyłączony, link wysyła się ponownie po wczytaniu mapy.
+- Pliki do ATAK (warstwy `.gpx`, `.kml`, `.kmz`, ustawienia `.pref`, mapy) idą z typem, przy którym ATAK zachowuje
+  ich nazwę. Wcześniej ATAK dostawał np. `punkty_taktyczne.gpx.zip` i odrzucał go jako nieobsługiwany plik.
+- Opis: `docs/ANDROID_1_1_1.md`.
+
 ## Builder — programator płytek USB, etap 1: ekran z projektu, płytka sprawdzana po restarcie
 
 - Nowy ekran programatora według projektu: po lewej strona (kanał, klucz z odciskiem, radio), nazwy płytek
