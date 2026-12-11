@@ -1,0 +1,5 @@
+# Pliki wsadowe Windows zawsze z koncami linii CRLF - takze w klonie na Linuksie.
+# cmd znajduje etykiety (call :etykieta, goto) tylko w pliku z CRLF; skrypt .bat z samymi LF
+# konczyl sie bledem "The system cannot find the batch label specified".
+*.bat text eol=crlf
+*.cmd text eol=crlf

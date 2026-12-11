@@ -33,6 +33,34 @@ REM  Skrypt dziala z kopii w %TEMP% - git moze wtedy zmienic ten plik w repozyto
 REM  Skrypt NIGDY nie wykonuje "git init" ani "git push --force".
 REM  Zmienna FTH_NO_PAUSE=1 wylacza pauze na koncu (uruchamianie z konsoli).
 REM ==========================================================================
+REM Konce linii: cmd znajduje etykiety (call :etykieta, goto) tylko w pliku z CRLF. Plik
+REM z samymi LF (np. wziety z klonu repozytorium na Linuksie) konczyl sie bledem
+REM "The system cannot find the batch label specified". Przed pierwszym skokiem do etykiety
+REM skrypt sprawdza swoje konce linii, plik z LF poprawia na CRLF i uruchamia sie jeszcze raz.
+REM Poprawka i ponowne uruchomienie sa w jednym bloku ( ): cmd czyta plik .bat z dysku
+REM kolejno od zapamietanego miejsca, wiec po zmianie pliku nie moze czytac z niego dalej.
+REM Kopia w %TEMP% powstaje juz z poprawionego pliku i nie sprawdza sie drugi raz.
+set "FTH_EOL_FILE=%~f0"
+if not defined FTH_EOL_FIXED if not defined FTH_ORIGINAL_BAT (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = $env:FTH_EOL_FILE; $e = [Text.Encoding]::GetEncoding(28591); try { $t = $e.GetString([IO.File]::ReadAllBytes($p)); if ([regex]::Matches($t, '\n').Count -le [regex]::Matches($t, '\r\n').Count) { exit 0 }; $t = $t.Replace([string][char]13, '').Replace([string][char]10, [string][char]13 + [string][char]10); [IO.File]::WriteAllBytes($p, $e.GetBytes($t)); exit 3 } catch { exit 4 }"
+  if errorlevel 4 if not errorlevel 5 (
+    set "FTH_EOL_FILE="
+    echo [BLAD] Ten plik .bat ma konce linii LF i nie udalo sie ich poprawic na CRLF.
+    echo        cmd nie znajdzie w nim etykiet. Rozpakuj paczke jeszcze raz i uruchom skrypt.
+    if not defined FTH_NO_PAUSE pause
+    exit /b 1
+  )
+  if errorlevel 3 if not errorlevel 4 (
+    set "FTH_EOL_FIXED=1"
+    set "FTH_EOL_FILE="
+    echo [INFO] Ten plik .bat mial konce linii LF - cmd nie znalazlby w nim etykiet.
+    echo        Poprawilem je na CRLF i uruchamiam skrypt jeszcze raz.
+    call "%~f0" %*
+    exit /b
+  )
+)
+set "FTH_EOL_FIXED="
+set "FTH_EOL_FILE="
 if defined FTH_ORIGINAL_BAT goto :fth_relocated
 set "FTH_RELOCATED_FROM="
 set "FTH_RUN_COPY=%TEMP%\FTH_BUILD_ALL_IN_ONE.run.bat"

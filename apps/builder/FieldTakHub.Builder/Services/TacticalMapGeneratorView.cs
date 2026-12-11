@@ -2988,6 +2988,7 @@ namespace FieldTakHub.Builder.Services
 
                 var (w, h) = GetExactCanvasSize();
                 var (north, west) = ScreenToLatLon(0, 0, w, h); var (south, east) = ScreenToLatLon(w, h, w, h);
+                string gridJson = BuildGridDefinitionJson(w, h, north, south, east, west);
 
                 await Task.Run(() =>
                 {
@@ -2997,7 +2998,7 @@ namespace FieldTakHub.Builder.Services
                         {
                             string sl = TacticalConfigPanel.SanitizeFileName(fac.Name).ToLowerInvariant();
                             string facDir = Path.Combine(sourceDir, "factions", sl); Directory.CreateDirectory(facDir);
-                            WriteKmzGroundOverlayArchive(Path.Combine(facDir, $"grg_map_{sl}.kmz"), $"Mapa_GRG_{fac.Name}", pngBytes, north, south, east, west);
+                            WriteKmzGroundOverlayArchive(Path.Combine(facDir, $"grg_map_{sl}.kmz"), $"Mapa_GRG_{fac.Name}", pngBytes, north, south, east, west, gridJson);
                             WriteGpxFile(Path.Combine(facDir, $"punkty_{sl}.gpx"));
                         }
                     }
@@ -3005,7 +3006,7 @@ namespace FieldTakHub.Builder.Services
                     {
                         string mapsDir = Path.Combine(sourceDir, "maps"), atakDir = Path.Combine(sourceDir, "atak");
                         Directory.CreateDirectory(mapsDir); Directory.CreateDirectory(atakDir);
-                        WriteKmzGroundOverlayArchive(Path.Combine(mapsDir, "grg_map_overlay.kmz"), "Mapa_GRG_ATAK", pngBytes, north, south, east, west);
+                        WriteKmzGroundOverlayArchive(Path.Combine(mapsDir, "grg_map_overlay.kmz"), "Mapa_GRG_ATAK", pngBytes, north, south, east, west, gridJson);
                         WriteGpxFile(Path.Combine(atakDir, "punkty_taktyczne.gpx"));
                     }
                 });
@@ -3049,10 +3050,11 @@ namespace FieldTakHub.Builder.Services
 
                 var (w, h) = GetExactCanvasSize();
                 var (north, west) = ScreenToLatLon(0, 0, w, h); var (south, east) = ScreenToLatLon(w, h, w, h);
+                string gridJson = format == "kmz" ? BuildGridDefinitionJson(w, h, north, south, east, west) : null;
 
                 await Task.Run(() =>
                 {
-                    if (format == "kmz") WriteKmzGroundOverlayArchive(chosenPath, Path.GetFileNameWithoutExtension(chosenPath), pngBytes, north, south, east, west);
+                    if (format == "kmz") WriteKmzGroundOverlayArchive(chosenPath, Path.GetFileNameWithoutExtension(chosenPath), pngBytes, north, south, east, west, gridJson);
                     else if (format == "gpx") WriteGpxFile(chosenPath);
                 });
                 if (_statusText != null) _statusText.Text = $"✓ Zapisano plik: {chosenPath}";
@@ -3061,8 +3063,29 @@ namespace FieldTakHub.Builder.Services
             catch { }
         }
 
-        private static void WriteKmzGroundOverlayArchive(string kmzPath, string title, byte[] mapPngBytes, double north, double south, double east, double west) =>
-            TacticalVectorFileIoEngine.WriteFullKmzArchive(kmzPath, title, mapPngBytes, north, south, east, west, _mapObjects);
+        private static void WriteKmzGroundOverlayArchive(string kmzPath, string title, byte[] mapPngBytes, double north, double south, double east, double west, string gridDefinitionJson = null) =>
+            TacticalVectorFileIoEngine.WriteFullKmzArchive(kmzPath, title, mapPngBytes, north, south, east, west, _mapObjects, gridDefinitionJson);
+
+        /// <summary>
+        /// Opis siatki arkusza (fth_grid.json) do pliku KMZ: rozmiar i środek arkusza, sektory, krok i podział
+        /// siatki MGRS. Liczony na wątku interfejsu, przed zapisem w tle. Gdy się nie uda, KMZ powstaje bez opisu.
+        /// </summary>
+        private static string BuildGridDefinitionJson(double w, double h, double north, double south, double east, double west)
+        {
+            try
+            {
+                var state = new MapEditor.MapGridSheetState(
+                    w, h, _centerLat, _centerLon, _zoom, GetExactMetersPerPixel(), _targetScaleDenominator,
+                    north, south, east, west, _coordSystem, _enableSectorGridOverlay, _mainGridOpacity,
+                    _sectorSizeMeters, _sectorSubDivision, _subGridDivision, _wgs84FormatPreset);
+                string version = typeof(TacticalMapGeneratorView).Assembly.GetName().Version?.ToString() ?? "";
+                return MapEditor.MapGridDefinition.ToJson(state, ("Field TAK Hub Builder " + version).Trim(), DateTime.UtcNow);
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         private static void WriteGpxFile(string gpxPath) =>
             TacticalVectorFileIoEngine.WriteFullGpxFile(gpxPath, _mapObjects);

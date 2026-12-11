@@ -51,6 +51,7 @@ Generator map:
 - [Etap 3](BUILDER_GENERATOR_MAP_ETAP3.md) — panel w zakładkach i menu „Eksport…”.
 - [Opisy siatki](BUILDER_GENERATOR_MAP_OPISY_SIATKI.md) — opisy przy dowolnych krawędziach.
 - [Geoportal i wydruk](BUILDER_GEOPORTAL_I_WYDRUK.md) — szybszy Geoportal i ramka kartograficzna.
+- [Opis siatki w KMZ](BUILDER_GENERATOR_MAP_OPIS_SIATKI_W_KMZ.md) — plik `fth_grid.json` w mapie dla asystenta SZTAB-AI.
 
 Okno główne:
 

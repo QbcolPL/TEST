@@ -534,7 +534,8 @@ namespace FieldTakHub.Builder.Services
             double south,
             double east,
             double west,
-            IEnumerable<TacticalMapObjectItem> objects)
+            IEnumerable<TacticalMapObjectItem> objects,
+            string gridDefinitionJson = null)
         {
             if (File.Exists(kmzPath)) File.Delete(kmzPath);
             using var fs = new FileStream(kmzPath, FileMode.CreateNew, FileAccess.Write);
@@ -545,6 +546,15 @@ namespace FieldTakHub.Builder.Services
                 var imgEntry = zip.CreateEntry("files/grg_overlay.png", CompressionLevel.Optimal);
                 using var s = imgEntry.Open();
                 s.Write(mapPngBytes, 0, mapPngBytes.Length);
+            }
+
+            if (!string.IsNullOrEmpty(gridDefinitionJson))
+            {
+                // Opis siatki arkusza (MapEditor.MapGridDefinition) dla programów, które liczą sektory i keypad jak na arkuszu.
+                var gridEntry = zip.CreateEntry(MapEditor.MapGridDefinition.EntryName, CompressionLevel.Optimal);
+                using var gs = gridEntry.Open();
+                byte[] gridBytes = new UTF8Encoding(false).GetBytes(gridDefinitionJson);
+                gs.Write(gridBytes, 0, gridBytes.Length);
             }
 
             var sb = new StringBuilder();

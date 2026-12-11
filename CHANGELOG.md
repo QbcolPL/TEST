@@ -1,5 +1,12 @@
 # Zmiany
 
+## Builder — generator map: opis siatki w pliku KMZ
+
+- Plik KMZ mapy (eksport do paczki `.ftak` i „Mapa .KMZ…”) zawiera `fth_grid.json`: arkusz, sektory A1, B2… z ich
+  podziałem, krok i podział siatki MGRS oraz wybrany układ współrzędnych. Asystent SZTAB-AI liczy z niego te same
+  kody sektorów i keypad co na mapie. ATAK, Google Earth i telefon pomijają ten plik.
+- Opis: `docs/BUILDER_GENERATOR_MAP_OPIS_SIATKI_W_KMZ.md`, format: `docs/FTAK_FORMAT.md`.
+
 ## Aplikacja Android 1.1.2 i Builder: warstwy GPX w ATAK, kolor zespołu z karty strony
 
 - Warstwy `.gpx`, `.kml`, `.kmz` trafiają do ATAK pod własną nazwą. Poprawka z 1.1.1 była błędna: typ

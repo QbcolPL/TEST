@@ -81,6 +81,43 @@ oznacza „zbuduj ponownie”.
 
 Paczka zawiera klucz kanału Meshtastic strony (`Psk`, `ChannelUrl`) — rozdaje się ją tylko graczom tej strony.
 
+## Opis siatki w pliku mapy (`fth_grid.json`, od grudnia 2026)
+
+Plik KMZ mapy z generatora map (`maps\grg_map_overlay.kmz` albo `factions\<strona>\grg_map_<strona>.kmz` w paczce,
+a także plik z „Mapa .KMZ…”) zawiera obok `doc.kml` i obrazu GRG plik `fth_grid.json`. Opisuje on arkusz tak, żeby
+inny program liczył te same kody sektorów (A1, B2…), keypad i kratki MGRS, które widać na mapie. ATAK i Google Earth
+pomijają ten plik. Telefon go nie czyta; korzysta z niego np. asystent SZTAB-AI (`sztab-ai siatka import`).
+
+```json
+{
+  "kind": "fth-grid",
+  "version": 1,
+  "generator": "Field TAK Hub Builder 2.3.0",
+  "createdUtc": "2026-12-11T13:00:00Z",
+  "coordSystem": "MGRS / UTM (Siatka wojskowa w metrach)",
+  "projection": "EPSG:3857",
+  "canvas": { "widthPx": 1600, "heightPx": 1131, "centerLat": 49.849444, "centerLon": 18.812667, "zoom": 16,
+              "metersPerPixel": 1.3125, "scaleDenominator": 5000,
+              "north": 49.856111, "south": 49.842776, "east": 18.827295, "west": 18.798039 },
+  "sectorGrid": { "visible": true, "sizeMeters": 250, "sectorPx": 190.476, "columns": 9, "rows": 6,
+                  "origin": "top-left", "subdivision": "keypad", "subdivisionLabel": "Keypad 1-9 (3×3)" },
+  "mgrsGrid": { "stepMeters": 100, "subdivision": "keypad", "subdivisionLabel": "Co 33 m (Keypad 1-9)" },
+  "wgs84LabelFormat": "DMS (49°50'58\"N) — Stopnie Minuty Sekundy"
+}
+```
+
+- `canvas` — arkusz w pikselach ekranu i odwzorowaniu Web Mercator: piksel `(x, y)` punktu liczy się jak
+  `LatLonToScreen` w generatorze map (kafel 256 px w powiększeniu `zoom`, przeskalowany tak, żeby w środku arkusza
+  piksel miał `metersPerPixel` metrów). `north`, `south`, `east`, `west` to granice obrazu GRG.
+- `sectorGrid` — sektory od lewego górnego rogu arkusza, bok `sectorPx` pikseli: kolumny A, B, C… (po Z: AA, AB…),
+  wiersze 1, 2, 3… w dół. `subdivision`: `keypad` (7 8 9 u góry, 1 2 3 na dole), `quarters-abcd` (A B u góry, C D
+  na dole), `quarters-nwse`, `grid-4x4` (pola 1–16 wierszami od lewego górnego) albo `none`. `visible` mówi, czy
+  sektory są na arkuszu.
+- `mgrsGrid` — krok oczka siatki MGRS na arkuszu (`stepMeters`) i jego podział: `keypad` (1–9, 7 8 9 u góry),
+  `quarters` (A B u góry, C D na dole) albo `none`.
+- `coordSystem` i `wgs84LabelFormat` — pozycje list „Główny system współrzędnych na mapie” i „Format zapisu
+  współrzędnych na ramce”.
+
 ## Podpis organizatora (od etapu 4)
 
 Ten sam układ plików co w dawnych paczkach v2, które telefon sprawdzał od początku:
