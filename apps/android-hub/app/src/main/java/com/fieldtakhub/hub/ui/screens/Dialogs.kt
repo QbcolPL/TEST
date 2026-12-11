@@ -2,7 +2,11 @@ package com.fieldtakhub.hub.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -31,7 +36,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,11 +64,14 @@ import com.fieldtakhub.hub.core.Atak
 import com.fieldtakhub.hub.core.Callsign
 import com.fieldtakhub.hub.core.Codec
 import com.fieldtakhub.hub.core.MeshChannel
+import com.fieldtakhub.hub.core.OpordDocument
+import com.fieldtakhub.hub.core.PackageKind
 import com.fieldtakhub.hub.core.SignatureState
 import com.fieldtakhub.hub.core.humanBytes
 import com.fieldtakhub.hub.data.StoredPackage
 import com.fieldtakhub.hub.platform.AppInspector
 import com.fieldtakhub.hub.platform.Intents
+import com.fieldtakhub.hub.platform.Printing
 import com.fieldtakhub.hub.platform.QrCodes
 import com.fieldtakhub.hub.ui.components.Badge
 import com.fieldtakhub.hub.ui.components.HubHeader
@@ -72,12 +85,17 @@ import com.fieldtakhub.hub.ui.theme.Mono
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.fieldtakhub.hub.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HubDialogs(state: HubState, vm: HubViewModel) {
+    // Lives as long as the app is shown, so the permission answer arrives after the dialog that asked has closed.
+    val shareToPhone = rememberPhoneShare(vm)
     if (state.injectOpen) InjectDialog(state, vm)
-    state.details?.let { DetailsDialog(it, state, vm) }
-    if (state.documentOpen) DocumentDialog(vm)
+    state.details?.let { DetailsDialog(it, state, vm, shareToPhone) }
+    if (state.documentOpen) DocumentDialog(state, vm)
+    if (state.opordShareOpen) OpordShareDialog(state, vm, shareToPhone)
     if (state.share != null) ShareDialog(state, vm)
     if (state.wifiPrompt != null) WifiPromptDialog(state, vm)
     state.busy?.let { busy ->
@@ -133,6 +151,29 @@ fun HubDialogs(state: HubState, vm: HubViewModel) {
 private fun FullScreen(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().hubBackground()) { content() }
+    }
+}
+
+/**
+ * Phone-to-phone sharing of a package or an order: asks first for the permission the Wi-Fi hotspot needs.
+ * Without it the share goes over the Wi-Fi network both phones are in.
+ */
+@Composable
+fun rememberPhoneShare(vm: HubViewModel): (String) -> Unit {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<String?>(null) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val id = pending
+        pending = null
+        if (id != null) vm.startShare(id, viaHotspot = result.values.all { it })
+    }
+    return { id ->
+        if (HubPermissions.granted(context, HubPermissions.hotspot)) {
+            vm.startShare(id)
+        } else {
+            pending = id
+            permissions.launch(HubPermissions.hotspot)
+        }
     }
 }
 
@@ -311,7 +352,7 @@ private fun ShareDialog(state: HubState, vm: HubViewModel) {
     FullScreen(onDismiss = { vm.stopShare() }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             HubHeader(onBack = { vm.stopShare() })
-            Text("Udostępnianie paczki", color = Hub.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+            Text(if (share.order) "Udostępnianie rozkazu" else "Udostępnianie paczki", color = Hub.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
             Text(share.title, color = Hub.TextDim, fontSize = 13.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
             when (share.phase) {
@@ -323,11 +364,12 @@ private fun ShareDialog(state: HubState, vm: HubViewModel) {
                     val qr = share.qrText.orEmpty()
                     val bitmap = remember(qr) { QrCodes.encode(qr).asImageBitmap() }
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).padding(10.dp)) {
-                        Image(bitmap, contentDescription = "Kod QR paczki", modifier = Modifier.size(280.dp))
+                        Image(bitmap, contentDescription = if (share.order) "Kod QR rozkazu" else "Kod QR paczki", modifier = Modifier.size(280.dp))
                     }
                     Text(
                         "Drugi telefon: Field TAK Hub → SKANER → zeskanuj ten kod." +
-                            if (share.viaHotspot) " Połączy się z hotspotem sam (Android 10+)." else " Oba telefony muszą być w tej samej sieci Wi-Fi.",
+                            (if (share.viaHotspot) " Połączy się z hotspotem sam (Android 10+)." else " Oba telefony muszą być w tej samej sieci Wi-Fi.") +
+                            if (share.withDocument) " Rozkaz przyjdzie z dokumentem i mapą." else "",
                         color = Hub.Text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp)
                     )
                     if (share.ssid != null) {
@@ -337,7 +379,7 @@ private fun ShareDialog(state: HubState, vm: HubViewModel) {
                         }
                     }
                     Text("Pobrania: ${share.downloads}", color = Hub.Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-                    Text("Nie zamykaj tego ekranu, dopóki inni nie pobiorą paczki.", color = Hub.TextDim, fontSize = 12.sp)
+                    Text("Nie zamykaj tego ekranu, dopóki inni nie pobiorą " + (if (share.order) "rozkazu." else "paczki."), color = Hub.TextDim, fontSize = 12.sp)
                 }
                 SharePhase.FAILED -> {
                     Text(share.error ?: "Nie udało się uruchomić udostępniania.", color = Hub.Amber, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -383,7 +425,7 @@ private fun WifiPromptDialog(state: HubState, vm: HubViewModel) {
 }
 
 @Composable
-private fun DetailsDialog(sp: StoredPackage, state: HubState, vm: HubViewModel) {
+private fun DetailsDialog(sp: StoredPackage, state: HubState, vm: HubViewModel, shareToPhone: (String) -> Unit) {
     val pkg = sp.pkg
     FullScreen(onDismiss = { vm.showDetails(null) }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -439,7 +481,7 @@ private fun DetailsDialog(sp: StoredPackage, state: HubState, vm: HubViewModel) 
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.activeId != sp.id) SecondaryButton("Aktywuj", ImageVector.vectorResource(R.drawable.ic_check_ok), Modifier.weight(1f)) { vm.activate(sp.id) }
-                SecondaryButton("Udostępnij", ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), Modifier.weight(1f)) { vm.showDetails(null); vm.startShare(sp.id) }
+                SecondaryButton("Udostępnij", ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), Modifier.weight(1f)) { vm.showDetails(null); shareToPhone(sp.id) }
             }
             Spacer(Modifier.height(20.dp))
         }
@@ -447,26 +489,155 @@ private fun DetailsDialog(sp: StoredPackage, state: HubState, vm: HubViewModel) 
 }
 
 @Composable
-private fun DocumentDialog(vm: HubViewModel) {
-    val html = remember { vm.readOpordHtml() }
+private fun DocumentDialog(state: HubState, vm: HubViewModel) {
+    val context = LocalContext.current
+    // The document can take several MB (the Annex 3 map is inside it): read it off the main thread.
+    var html by remember { mutableStateOf<String?>(null) }
+    var missing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val text = withContext(Dispatchers.IO) { vm.readOpordHtml()?.let { OpordDocument.forViewer(it) } }
+        if (text == null) missing = true else html = text
+    }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    val printName = remember { vm.opordPrintName() }
+    val print: (WebView) -> Unit = { view ->
+        if (!Printing.printWebView(context, view, printName)) {
+            vm.notify(
+                "Drukowanie niedostępne",
+                "Ten telefon nie ma usługi drukowania. „Udostępnij” → „Wyślij dokument” przekaże rozkaz do innej aplikacji — w przeglądarce wydrukujesz go albo zapiszesz jako PDF.",
+                error = true
+            )
+        }
+    }
+    val printNow by rememberUpdatedState(print)
+    // „Udostępnij rozkaz” → „Zapisz PDF lub drukuj”: the print dialog opens once the page is laid out.
+    LaunchedEffect(state.documentPrint, loaded) {
+        val view = webView
+        if (state.documentPrint && loaded && view != null) {
+            vm.documentPrintHandled()
+            printNow(view)
+        }
+    }
     FullScreen(onDismiss = { vm.showDocument(false) }) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
             HubHeader(onBack = { vm.showDocument(false) })
             Spacer(Modifier.height(8.dp))
-            if (html == null) {
-                Text("Brak dokumentu rozkazu w paczce.", color = Hub.TextDim)
+            val text = html
+            when {
+                missing -> Text("Brak dokumentu rozkazu w paczce.", color = Hub.TextDim)
+                text == null -> Text("Wczytywanie dokumentu…", color = Hub.TextDim)
+                else -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton("Drukuj / PDF", Icons.Filled.Print, Modifier.weight(1f), enabled = loaded) { webView?.let { printNow(it) } }
+                        SecondaryButton("Udostępnij", Icons.Filled.Share, Modifier.weight(1f)) { vm.showOpordShare(true) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AndroidView(
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                settings.javaScriptEnabled = false
+                                settings.builtInZoomControls = true
+                                settings.displayZoomControls = false
+                                // The document carries its map inside (data:); nothing is loaded from the network.
+                                settings.blockNetworkLoads = true
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        val url = request.url
+                                        val scheme = url.scheme.orEmpty().lowercase()
+                                        when {
+                                            // The document's own „Drukuj / zapisz jako PDF” button (OpordDocument.forViewer).
+                                            OpordDocument.isPrintLink(url.toString()) -> view.post { printNow(view) }
+                                            scheme in setOf("http", "https", "mailto", "tel", "geo") ->
+                                                vm.startIntent(Intent(Intent.ACTION_VIEW, url), failMessage = "Brak aplikacji, która otworzy ten link.")
+                                        }
+                                        return true
+                                    }
+
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        loaded = true
+                                    }
+                                }
+                                loadDataWithBaseURL(null, text, "text/html", "utf-8", null)
+                                webView = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** „Udostępnij rozkaz”: a PDF or a printer, the document to another app, or a QR code for another phone. */
+@Composable
+private fun OpordShareDialog(state: HubState, vm: HubViewModel, shareToPhone: (String) -> Unit) {
+    val source = state.opordSource
+    if (source == null) {
+        LaunchedEffect(Unit) { vm.showOpordShare(false) }
+        return
+    }
+    val pkg = source.pkg
+    val hasDocument = pkg.opordHtmlEntry != null
+    val orderOnly = pkg.kind == PackageKind.OPORD_ONLY
+    val close = { vm.showOpordShare(false) }
+    Dialog(onDismissRequest = close) {
+        HubPanel(border = Hub.Cyan) {
+            Text("Udostępnij rozkaz", color = Hub.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(vm.opordPrintName(), color = Hub.TextDim, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            if (hasDocument) {
+                ShareOption(Icons.Filled.Print, "Zapisz PDF lub drukuj", "Okno drukowania Androida: wybierz „Zapisz jako PDF” albo drukarkę.") {
+                    close()
+                    vm.showDocument(true, print = true)
+                }
+                ShareOption(Icons.Filled.Share, "Wyślij dokument", "Plik z mapą do komunikatora, e-maila albo na Dysk. Otworzy się w przeglądarce, która go też wydrukuje.") {
+                    close()
+                    vm.shareOpordDocument()
+                }
             } else {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = false
-                            settings.builtInZoomControls = true
-                            settings.displayZoomControls = false
-                            loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                Text(
+                    "Ten rozkaz nie ma dokumentu. Wydruk i plik z mapą będą po zeskanowaniu kodu „Rozkaz przez Wi-Fi” albo imporcie paczki strony.",
+                    color = Hub.Amber, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 4.dp)
                 )
+                if (source.archive == null) {
+                    ShareOption(Icons.Filled.Share, "Wyślij plik rozkazu", "Plik .json do zaimportowania w Field TAK Hub na innym telefonie.") {
+                        close()
+                        vm.shareViaApps(source.id)
+                    }
+                } else {
+                    ShareOption(Icons.Filled.Share, "Wyślij paczkę z rozkazem", "Cała paczka .ftak do zaimportowania w Field TAK Hub na innym telefonie.") {
+                        close()
+                        vm.shareViaApps(source.id)
+                    }
+                }
+            }
+            ShareOption(
+                ImageVector.vectorResource(R.drawable.ic_hotspot_wifi), "Na telefon z Field TAK Hub",
+                if (!orderOnly) "Kod QR przez hotspot: drugi telefon pobierze całą paczkę „${pkg.title}” z tym rozkazem."
+                else if (hasDocument) "Kod QR przez hotspot: drugi telefon pobierze rozkaz z dokumentem i mapą."
+                else "Kod QR przez hotspot: drugi telefon pobierze rozkaz."
+            ) {
+                close()
+                shareToPhone(source.id)
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TextButton(onClick = close) { Text("Anuluj", color = Hub.TextDim) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareOption(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
+    HubPanel(modifier = Modifier.padding(vertical = 4.dp), background = Hub.Background, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Hub.Cyan, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Hub.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(detail, color = Hub.TextDim, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
     }

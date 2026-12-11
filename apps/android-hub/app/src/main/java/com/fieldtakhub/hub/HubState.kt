@@ -43,6 +43,9 @@ data class ShareState(
     val title: String,
     val phase: SharePhase,
     val viaHotspot: Boolean = true,
+    /** An order imported alone (not a package); [withDocument]: its document with the map goes along. */
+    val order: Boolean = false,
+    val withDocument: Boolean = false,
     val qrText: String? = null,
     val ssid: String? = null,
     val password: String? = null,
@@ -74,13 +77,17 @@ data class HubState(
     val wifiPrompt: WifiPrompt? = null,
     val detailsId: String? = null,
     val documentOpen: Boolean = false,
+    /** Opens the print dialog as soon as the document is shown (from „Udostępnij rozkaz”). */
+    val documentPrint: Boolean = false,
+    val opordShareOpen: Boolean = false,
     val showPermissions: Boolean = false
 ) {
     val active: StoredPackage? get() = packages.firstOrNull { it.id == activeId && it.pkg.hasDeployment }
     val opordSource: StoredPackage? get() = packages.firstOrNull { it.id == opordId && it.pkg.hasOpord }
     val details: StoredPackage? get() = packages.firstOrNull { it.id == detailsId }
     val overlayOpen: Boolean
-        get() = busy != null || notice != null || injectOpen || share != null || wifiPrompt != null || detailsId != null || documentOpen
+        get() = busy != null || notice != null || injectOpen || share != null || wifiPrompt != null || detailsId != null ||
+            documentOpen || opordShareOpen
 
     /** Organiser phone: active package first, then the package the OPORD comes from. */
     val emergencyPhone: String?

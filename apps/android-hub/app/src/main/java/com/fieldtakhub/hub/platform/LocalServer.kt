@@ -17,7 +17,8 @@ import java.util.concurrent.Executors
  * Tiny HTTP file server (GET/HEAD, byte ranges) used for:
  *  - handing data packages to ATAK through tak://com.atakmap.app/import?url=http://127.0.0.1:PORT/...
  *  - sharing a .ftak with another phone over the Wi-Fi hotspot.
- * Every file gets a random 128-bit token in its path; nothing else is served.
+ * Every file gets a random 128-bit token in its path; nothing else is served. A share may carry extra files under
+ * the same token (an order and its document: …/opord/rozkaz.json and …/opord/rozkaz.html).
  */
 object LocalServer {
     class Share(
@@ -27,11 +28,19 @@ object LocalServer {
         val contentType: String,
         val expiresAt: Long,
         val maxDownloads: Int,
-        val deleteAfter: Boolean
+        val deleteAfter: Boolean,
+        val extras: Map<String, Extra> = emptyMap()
     ) {
         @Volatile var downloads: Int = 0
-        val path: String get() = "/p/$token/" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        val path: String get() = pathOf(name)
+
+        /** "/p/<token>/<name>"; a name may contain folders ("opord/rozkaz.json"). */
+        fun pathOf(fileName: String): String =
+            "/p/$token/" + fileName.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
     }
+
+    /** Another file under the same token, e.g. the order's document; downloads of it are not counted. */
+    class Extra(val file: File, val contentType: String)
 
     private val shares = ConcurrentHashMap<String, Share>()
     private val random = SecureRandom()
@@ -64,12 +73,13 @@ object LocalServer {
         contentType: String,
         ttlMs: Long,
         maxDownloads: Int = Int.MAX_VALUE,
-        deleteAfter: Boolean = false
+        deleteAfter: Boolean = false,
+        extras: Map<String, Extra> = emptyMap()
     ): Share {
         ensureStarted()
         val bytes = ByteArray(16).also { random.nextBytes(it) }
         val token = bytes.joinToString("") { String.format("%02x", it) }
-        val share = Share(token, file, name, contentType, System.currentTimeMillis() + ttlMs, maxDownloads, deleteAfter)
+        val share = Share(token, file, name, contentType, System.currentTimeMillis() + ttlMs, maxDownloads, deleteAfter, extras)
         shares[token] = share
         return share
     }
@@ -134,11 +144,16 @@ object LocalServer {
                 val token = path.removePrefix("/p/").substringBefore('/')
                 purgeExpired()
                 val share = shares[token]
-                if (!path.startsWith("/p/") || share == null || !share.file.isFile) { status(out, 404, "Not Found"); return }
-                val length = share.file.length()
+                if (!path.startsWith("/p/") || share == null) { status(out, 404, "Not Found"); return }
+                val wanted = runCatching { java.net.URLDecoder.decode(path.removePrefix("/p/$token/"), "UTF-8") }.getOrDefault("")
+                val extra = share.extras[wanted]
+                val file = extra?.file ?: share.file
+                val fileName = if (extra != null) wanted.substringAfterLast('/') else share.name.substringAfterLast('/')
+                if (!file.isFile) { status(out, 404, "Not Found"); return }
+                val length = file.length()
                 val range = parseRange(headers["range"], length)
                 val partial = range != null
-                if (!partial && method == "GET") {
+                if (!partial && method == "GET" && extra == null) {
                     if (share.downloads >= share.maxDownloads) { status(out, 429, "Too Many Requests"); return }
                     share.downloads++
                     publishCounts()
@@ -148,17 +163,17 @@ object LocalServer {
                 val count = if (length == 0L) 0L else end - start + 1
                 val head = StringBuilder()
                     .append(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
-                    .append("Content-Type: ").append(share.contentType).append("\r\n")
+                    .append("Content-Type: ").append(extra?.contentType ?: share.contentType).append("\r\n")
                     .append("Content-Length: ").append(count).append("\r\n")
                     .append("Accept-Ranges: bytes\r\n")
                     .append("Cache-Control: no-store\r\n")
                     .append("Connection: close\r\n")
-                    .append("Content-Disposition: attachment; filename=\"").append(share.name.replace("\"", "")).append("\"\r\n")
+                    .append("Content-Disposition: attachment; filename=\"").append(fileName.replace("\"", "")).append("\"\r\n")
                 if (partial) head.append("Content-Range: bytes ").append(start).append('-').append(end).append('/').append(length).append("\r\n")
                 head.append("\r\n")
                 out.write(head.toString().toByteArray(Charsets.US_ASCII))
                 if (method == "GET" && count > 0) {
-                    share.file.inputStream().use { fis ->
+                    file.inputStream().use { fis ->
                         var skipped = 0L
                         while (skipped < start) {
                             val n = fis.skip(start - skipped)

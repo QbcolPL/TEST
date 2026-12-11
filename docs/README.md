@@ -43,6 +43,8 @@ Aplikacja Android:
 2. [Wersja 1.1.1](ANDROID_1_1_1.md) — ATAK pyta o ustawienia tylko raz.
 3. [Wersja 1.1.2](ANDROID_1_1_2.md) — warstwy GPX, KML i KMZ importują się w ATAK pod własną nazwą; kolor zespołu
    w ATAK z karty strony w Builderze („Kolor w ATAK”).
+4. [Wersja 1.1.3](ANDROID_1_1_3.md) — pełny rozkaz drukuje się i zapisuje jako PDF; „Udostępnij rozkaz”: PDF, plik
+   dokumentu do innej aplikacji, kod QR dla drugiego telefonu (rozkaz idzie z dokumentem i mapą).
 
 Generator map:
 

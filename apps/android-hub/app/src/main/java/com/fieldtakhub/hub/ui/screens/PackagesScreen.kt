@@ -23,11 +23,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,25 +58,11 @@ fun formatDate(millis: Long): String = SimpleDateFormat("dd.MM.yyyy HH:mm", Loca
 
 @Composable
 fun PackagesScreen(state: HubState, vm: HubViewModel) {
-    val context = LocalContext.current
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importFromUri(uri)
     }
-    var pendingShare by remember { mutableStateOf<String?>(null) }
-    val hotspotPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val id = pendingShare
-        pendingShare = null
-        // Without the permission the hotspot cannot start; share over the current Wi-Fi instead.
-        if (id != null) vm.startShare(id, viaHotspot = result.values.all { it })
-    }
-    val share: (String) -> Unit = { id ->
-        if (HubPermissions.granted(context, HubPermissions.hotspot)) {
-            vm.startShare(id)
-        } else {
-            pendingShare = id
-            hotspotPermissions.launch(HubPermissions.hotspot)
-        }
-    }
+    // Without the hotspot permission the share goes over the current Wi-Fi instead.
+    val share = rememberPhoneShare(vm)
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),

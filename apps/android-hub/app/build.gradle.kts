@@ -15,8 +15,8 @@ android {
         // Android 8.0: every phone that can run ATAK-CIV 5.x and Meshtastic can run the hub.
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.2"
+        versionCode = 5
+        versionName = "1.1.3"
     }
 
     buildTypes {

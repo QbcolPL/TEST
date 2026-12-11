@@ -1,5 +1,16 @@
 # Zmiany
 
+## Aplikacja Android 1.1.3: rozkaz — drukowanie, PDF i udostępnianie
+
+- Przycisk „Drukuj / zapisz jako PDF” w pełnym rozkazie działa: otwiera okno drukowania Androida z drukarkami
+  i „Zapisz jako PDF” (A4 jak w Builderze). Wcześniej nic nie robił — dokument jest pokazywany bez JavaScriptu,
+  a WebView Androida nie obsługuje `window.print()`. Nad dokumentem są też przyciski „Drukuj / PDF” i „Udostępnij”.
+- Nowe „Udostępnij rozkaz” w zakładce OPORD: zapis PDF lub druk, plik dokumentu z mapą do komunikatora, e-maila albo
+  na Dysk, kod QR dla drugiego telefonu z Field TAK Hub. Rozkaz zaimportowany sam idzie teraz na drugi telefon razem
+  z dokumentem i mapą (wcześniej bez nich); działa to także z aplikacją 1.1.0–1.1.2 po drugiej stronie.
+- „Udostępnij” w szczegółach paczki pyta o zgodę na hotspot jak lista paczek.
+- Opis: `docs/ANDROID_1_1_3.md`.
+
 ## Builder — generator map: opis siatki w pliku KMZ
 
 - Plik KMZ mapy (eksport do paczki `.ftak` i „Mapa .KMZ…”) zawiera `fth_grid.json`: arkusz, sektory A1, B2… z ich

@@ -45,12 +45,14 @@ object Intents {
     fun geo(lat: Double, lon: Double, label: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(" + Uri.encode(label) + ")"))
 
-    fun shareFile(context: Context, file: File, mime: String, title: String): Intent {
+    /** [subject]: the e-mail subject when the file goes to a mail app. */
+    fun shareFile(context: Context, file: File, mime: String, title: String, subject: String? = null): Intent {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND)
             .setType(mime)
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (subject != null) send.putExtra(Intent.EXTRA_SUBJECT, subject)
         send.clipData = ClipData.newRawUri(title, uri)
         return Intent.createChooser(send, title)
     }

@@ -9,7 +9,7 @@ Nowa aplikacja telefonu gracza. Zastępuje makietę z `apps/mobile`.
 | Onboarding (pierwsze uruchomienie, potem ŚCIĄGA → Uprawnienia) | 5 uprawnień z wyjaśnieniem, do czego służy każde; aktywny profil |
 | SKANER | QR z aparatu, plik `.ftak`, obraz z kodem, wklejony link; status ATAK / Meshtastic / serwera OTS; callsign z edytowalnym skrótem Meshtastic; „Wstrzyknij do ATAK + Meshtastic” |
 | PACZKI | menedżer paczek: lista, aktywacja, szczegóły, usuwanie, udostępnianie przez hotspot Wi-Fi, przez tę samą sieć albo plikiem |
-| OPORD | aktywny dopiero po imporcie rozkazu; SOS MGRS (SMS do organizatora), zakładki dni (otwiera się dzisiejszy), rozdziały 1–5 i załączniki jak na wydruku z Buildera, kanały dnia, SARNEG, mapa z Załącznika 3 |
+| OPORD | aktywny dopiero po imporcie rozkazu; SOS MGRS (SMS do organizatora), zakładki dni (otwiera się dzisiejszy), rozdziały 1–5 i załączniki jak na wydruku z Buildera, kanały dnia, SARNEG, mapa z Załącznika 3; pełny dokument z drukowaniem i zapisem PDF; „Udostępnij rozkaz” — PDF, plik dokumentu do innej aplikacji albo kod QR dla drugiego telefonu |
 | ŚCIĄGA | numer organizatora, kanały i hasła dnia dzisiejszego, odcisk klucza kanału, moje ustawienia |
 
 ## Zgodność z Builderem

@@ -23,7 +23,9 @@ import com.fieldtakhub.hub.core.Json
 import com.fieldtakhub.hub.core.MeshChannel
 import com.fieldtakhub.hub.core.Mgrs
 import com.fieldtakhub.hub.core.NetRules
+import com.fieldtakhub.hub.core.OpordDocument
 import com.fieldtakhub.hub.core.OpordParser
+import com.fieldtakhub.hub.core.PackageKind
 import com.fieldtakhub.hub.core.ProvisionDescriptor
 import com.fieldtakhub.hub.core.QrParser
 import com.fieldtakhub.hub.core.QrPayload
@@ -641,12 +643,51 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showDetails(id: String?) = _state.update { it.copy(detailsId = id) }
 
-    fun showDocument(open: Boolean) = _state.update { it.copy(documentOpen = open) }
+    /** [print]: the print dialog opens as soon as the document is shown. */
+    fun showDocument(open: Boolean, print: Boolean = false) =
+        _state.update { it.copy(documentOpen = open, documentPrint = open && print) }
+
+    fun documentPrintHandled() = _state.update { it.copy(documentPrint = false) }
+
+    fun showOpordShare(open: Boolean) = _state.update { it.copy(opordShareOpen = open) }
 
     fun readOpordHtml(): String? {
         val sp = _state.value.opordSource ?: return null
         val entry = sp.pkg.opordHtmlEntry ?: return null
         return runCatching { store.readText(sp, entry) }.getOrNull()
+    }
+
+    /** Event and side of an order, for the print job and file names. */
+    private fun orderNames(sp: StoredPackage): Pair<String, String> {
+        val opord = sp.pkg.opord
+        return (opord?.eventName?.ifBlank { null } ?: sp.pkg.eventName) to (opord?.faction?.ifBlank { null } ?: sp.pkg.faction)
+    }
+
+    /** Print job and PDF name of the order shown in the OPORD tab. */
+    fun opordPrintName(): String {
+        val (event, faction) = _state.value.opordSource?.let { orderNames(it) } ?: ("" to "")
+        return OpordDocument.printName(event, faction)
+    }
+
+    /**
+     * The order's document (opord.html, with the Annex 3 map) to another app: a messenger, e-mail, Drive.
+     * It opens in any browser, where its own button prints it or saves a PDF.
+     */
+    fun shareOpordDocument() {
+        val sp = _state.value.opordSource ?: return
+        val (event, faction) = orderNames(sp)
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val html = readOpordHtml() ?: return@withContext null
+                val exportDir = File(ctx.cacheDir, "export").apply { mkdirs() }
+                File(exportDir, OpordDocument.fileName(event, faction)).apply { writeText(html, Charsets.UTF_8) }
+            }
+            if (file == null) {
+                notify("Brak dokumentu rozkazu", "Ten rozkaz nie ma dokumentu. Zeskanuj kod z okna „Rozkaz przez Wi-Fi” w Builderze albo zaimportuj paczkę strony z rozkazem.", error = true)
+                return@launch
+            }
+            startIntent(Intents.shareFile(ctx, file, "text/html", "Udostępnij rozkaz", subject = OpordDocument.printName(event, faction)))
+        }
     }
 
     fun shareViaApps(id: String) {
@@ -666,8 +707,12 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     fun startShare(id: String, viaHotspot: Boolean = true) {
         val sp = _state.value.packages.firstOrNull { it.id == id } ?: return
         val file = sp.archive ?: File(sp.dir, StoredPackage.CONTENT)
+        // An order imported alone keeps its document beside it: both go under one address, so the other phone
+        // fetches the document with the map too (as from Builder's „Rozkaz przez Wi-Fi”).
+        val order = sp.archive == null && sp.pkg.kind == PackageKind.OPORD_ONLY
+        val document = File(sp.dir, StoredPackage.DOCUMENT).takeIf { order && it.isFile }
         stopShareInternal()
-        _state.update { it.copy(share = ShareState(id, sp.pkg.title, SharePhase.STARTING, viaHotspot = viaHotspot)) }
+        _state.update { it.copy(share = ShareState(id, sp.pkg.title, SharePhase.STARTING, viaHotspot = viaHotspot, order = order, withDocument = document != null)) }
         shareJob = viewModelScope.launch {
             val wifi: WifiCredentials?
             val ip: String?
@@ -688,8 +733,14 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val port = withContext(Dispatchers.IO) { LocalServer.ensureStarted() }
-            val name = if (sp.archive != null) "paczka.ftak" else "paczka.json"
-            val share = LocalServer.publish(file, name, "application/vnd.fieldtak.package", ttlMs = 3L * 3600 * 1000)
+            val name = when {
+                sp.archive != null -> "paczka.ftak"
+                document != null -> OpordDocument.SHARE_ORDER
+                else -> "paczka.json"
+            }
+            val extras = if (document == null) emptyMap() else
+                mapOf(OpordDocument.SHARE_DOCUMENT to LocalServer.Extra(document, "text/html; charset=utf-8"))
+            val share = LocalServer.publish(file, name, "application/vnd.fieldtak.package", ttlMs = 3L * 3600 * 1000, extras = extras)
             TransferService.start(ctx, "Udostępnianie: ${sp.pkg.title}")
             val url = "http://${ip ?: "192.168.43.1"}:$port${share.path}"
             val qr = QrParser.buildShareLink(url, sp.sha256, sp.sizeBytes, sp.pkg.title, wifi)

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -272,6 +273,8 @@ private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, sta
         Spacer(Modifier.height(8.dp))
         SecondaryButton("Pełny rozkaz (dokument)", ImageVector.vectorResource(R.drawable.ic_nav_opord_active), Modifier.fillMaxWidth()) { vm.showDocument(true) }
     }
+    Spacer(Modifier.height(8.dp))
+    SecondaryButton("Udostępnij rozkaz", Icons.Filled.Share, Modifier.fillMaxWidth()) { vm.showOpordShare(true) }
 }
 
 @Composable
