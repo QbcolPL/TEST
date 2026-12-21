@@ -27,6 +27,8 @@ public class OpordStage3Tests
         {
             typeof(OpordRosterRow), typeof(OpordRoleDefinitionRow), typeof(OpordCodewordRow), typeof(OpordChannelRow),
             typeof(OpordDayPlanModel), typeof(OpordParagraphModel),
+            // FRAGO zapisuje się razem z rozkazem (OpordParagraphModel.Frago, opord.json w paczce) — to też modele rozkazu.
+            typeof(OpordFragoModel), typeof(OpordFragoChange),
         }),
         ("OpordBuilderManager.cs", new[] { typeof(OpordBuilderManager) }),
         ("V34CleanOpordDataEngine.cs", new[] { typeof(V34CleanOpordDataEngine) }),
