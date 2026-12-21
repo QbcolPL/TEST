@@ -172,6 +172,14 @@ Telefon pokazuje rozkaz z `opord.json` w układzie `opord.html`: rozdziały 1–
 Buildera. Kanały dnia bierze z własnej tabeli dnia (`IncludeCustomChannelsTable` i `CustomChannels`), a bez niej
 z `VoiceChannels` paczki strony; rozkaz bez paczki — z pól `PrimaryRadioFreq`/`PrimaryChannel` i dalszych.
 
+Pole `Frago` rozkazu to ostatnia zmiana rozkazu wydana w trakcie gry: numer, czas, zdanie organizatora i lista zmian.
+Telefon od wersji 1.2.0 pokazuje z niego pasek FRAGO i oznacza zmienione punkty. Opis: `docs/FRAGO.md`.
+
+Pole `HiddenItems` rozkazu to lista elementów wyłączonych ptaszkiem w Builderze (klucze jak `signals.sarneg`,
+wspólne dla wszystkich dni). Builder wysyła te elementy z pustymi polami. Telefon od wersji 1.2.0 z kluczem
+`signals.channels` pomija blok kanałów, zamiast dokładać do niego kanały z paczki. Lista kluczy:
+`docs/OPORD_ELEMENTY_I_DATA.md`.
+
 ## Starsze formaty (telefon je czyta, Builder ich już nie tworzy)
 
 - **`.ftak` v2** — `META-INF/fieldtak.json`, pliki w `payload/`, ten sam podpis co wyżej (Builder 2.x).

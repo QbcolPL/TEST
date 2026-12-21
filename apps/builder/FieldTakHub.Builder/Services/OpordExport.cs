@@ -81,6 +81,9 @@ namespace FieldTakHub.Builder.Services
                 }
             }
 
+            // Elementy wyłączone ptaszkiem: puste pola we wszystkich dniach kopii — znikają z wydruku, Discorda, paczki i FRAGO.
+            OpordElements.ApplyHidden(model);
+
             // Bez zaznaczonych dni wydruk pokazuje dzień otwarty na ekranie — telefon dostaje ten sam dzień.
             if (!model.Days.Any(d => d.IncludeInExport) && model.Days.Count > 0)
                 model.Days[Math.Clamp(model.ActiveDayIndex, 0, model.Days.Count - 1)].IncludeInExport = true;
@@ -162,7 +165,8 @@ namespace FieldTakHub.Builder.Services
             {
                 if (!prop.CanWrite) continue;
                 if (prop.Name is nameof(OpordParagraphModel.EventName) or nameof(OpordParagraphModel.TargetFaction)
-                    or nameof(OpordParagraphModel.Days) or nameof(OpordParagraphModel.ActiveDayIndex))
+                    or nameof(OpordParagraphModel.Days) or nameof(OpordParagraphModel.ActiveDayIndex)
+                    or nameof(OpordParagraphModel.HiddenItems))
                     continue;
                 if (prop.PropertyType == typeof(string)) prop.SetValue(model, "");
                 else if (prop.PropertyType == typeof(bool)) prop.SetValue(model, false);
@@ -184,6 +188,9 @@ namespace FieldTakHub.Builder.Services
 
             static string E(string? s) => WebUtility.HtmlEncode(s ?? "").Replace("\r\n", "\n").Replace("\n", "<br/>");
             string T(string pl, string english) => en ? english : pl;
+            // Elementy wyłączone ptaszkiem: pola są już puste (Prepare), a tu znikają też nagłówki i stałe ramki.
+            var hidden = OpordElements.Hidden(prepared);
+            bool Off(string key) => hidden.Contains(key);
 
             var html = new StringBuilder();
             html.AppendLine("<!DOCTYPE html><html lang='" + (en ? "en" : "pl") + "'><head><meta charset='utf-8'/>");
@@ -206,9 +213,15 @@ namespace FieldTakHub.Builder.Services
             html.AppendLine(".annex-map { page-break-before: always; }");
             html.AppendLine(".no-print { margin-bottom: 12px; text-align: right; }");
             html.AppendLine(".btn-print { background: #102229; color: #1FE0C5; border: 2px solid #1FE0C5; padding: 8px 16px; font-weight: bold; cursor: pointer; border-radius: 6px; }");
+            html.AppendLine(".frago-box { border: 2px solid #b26a00; background: #fff8e1; padding: 8px 12px; margin-bottom: 12px; }");
+            html.AppendLine(".frago-title { font-weight: bold; font-size: 15px; color: #8a4b00; text-transform: uppercase; }");
+            html.AppendLine(".frago-summary { font-weight: bold; margin: 4px 0 2px 0; }");
+            html.AppendLine("table.frago th { background: #ffe9b3; }");
             html.AppendLine("@media print { .no-print { display: none; } .day-page-break { border-top: none; margin-top: 0; padding-top: 0; } }");
             html.AppendLine("</style></head><body>");
             html.AppendLine("<div class='no-print'><button class='btn-print' onclick='window.print()'>" + T("🖨️ Drukuj / zapisz jako PDF (A4)", "🖨️ Print / save as PDF (A4)") + "</button></div>");
+            // FRAGO (paczka 2.2): numer, czas, zdanie organizatora i tabela zmian nad pierwszym dniem, także na wydruku.
+            html.Append(OpordFrago.Html(prepared.Frago, en));
 
             for (int index = 0; index < days.Count; index++)
             {
@@ -222,7 +235,8 @@ namespace FieldTakHub.Builder.Services
                                      ";border-bottom:2px solid " + bannerBorder + ";color:" + bannerColor + ";padding:4px;margin-bottom:10px;background:" + bannerBg + ";";
                 string date = OpordScreenSpec.DateInputText(d.DateIso);
 
-                html.AppendLine("<div style='" + bannerStyle + "'>" + E(d.Classification) + " — " + E((d.DayTitle ?? "").ToUpperInvariant()) + " (" + E(date) + ")</div>");
+                html.AppendLine("<div style='" + bannerStyle + "'>" + E(Joined(" — ", d.Classification, (d.DayTitle ?? "").ToUpperInvariant())) +
+                                (date.Length == 0 ? "" : " (" + E(date) + ")") + "</div>");
                 html.AppendLine("<div class='header-box'><div>");
                 html.AppendLine("<h1>OPORD " + E(eventName) + (string.IsNullOrWhiteSpace(d.OperationNumber) ? "" : " — " + E(d.OperationNumber)) + "</h1>");
                 html.AppendLine("<div><b>" + E(d.DayTitle) + "</b> · " + E(OpordScreenSpec.LongDate(d.DateIso, en)) + "</div>");
@@ -240,10 +254,27 @@ namespace FieldTakHub.Builder.Services
                 html.AppendLine("</div><div class='faction-badge'>" + E(info.Name) + "<br/><span style='font-size:11px;'>" + E(d.DayTitle) + "</span></div></div>");
 
                 var weather = MetocLines(d, en);
-                if (weather.Count > 0 || !string.IsNullOrWhiteSpace(d.DaySpecificTasks))
+                bool weatherOn = !Off(OpordElements.Weather);
+                bool scheduleOn = !Off(OpordElements.Schedule);
+                if (weatherOn && scheduleOn)
                 {
-                    html.AppendLine("<table><thead><tr><th style='width:45%'>" + T("Pogoda i światło", "Weather and light") + "</th><th>" + T("Harmonogram dnia", "Day schedule") + "</th></tr></thead><tbody>");
-                    html.AppendLine("<tr><td>" + (weather.Count == 0 ? "—" : string.Join("<br/>", weather.Select(w => E(w)))) + "</td><td>" + (string.IsNullOrWhiteSpace(d.DaySpecificTasks) ? "—" : E(d.DaySpecificTasks)) + "</td></tr>");
+                    if (weather.Count > 0 || !string.IsNullOrWhiteSpace(d.DaySpecificTasks))
+                    {
+                        html.AppendLine("<table><thead><tr><th style='width:45%'>" + T("Pogoda i światło", "Weather and light") + "</th><th>" + T("Harmonogram dnia", "Day schedule") + "</th></tr></thead><tbody>");
+                        html.AppendLine("<tr><td>" + (weather.Count == 0 ? "—" : string.Join("<br/>", weather.Select(w => E(w)))) + "</td><td>" + (string.IsNullOrWhiteSpace(d.DaySpecificTasks) ? "—" : E(d.DaySpecificTasks)) + "</td></tr>");
+                        html.AppendLine("</tbody></table>");
+                    }
+                }
+                else if (weatherOn && weather.Count > 0)
+                {
+                    html.AppendLine("<table><thead><tr><th>" + T("Pogoda i światło", "Weather and light") + "</th></tr></thead><tbody>");
+                    html.AppendLine("<tr><td>" + string.Join("<br/>", weather.Select(w => E(w))) + "</td></tr>");
+                    html.AppendLine("</tbody></table>");
+                }
+                else if (scheduleOn && !string.IsNullOrWhiteSpace(d.DaySpecificTasks))
+                {
+                    html.AppendLine("<table><thead><tr><th>" + T("Harmonogram dnia", "Day schedule") + "</th></tr></thead><tbody>");
+                    html.AppendLine("<tr><td>" + E(d.DaySpecificTasks) + "</td></tr>");
                     html.AppendLine("</tbody></table>");
                 }
 
@@ -256,15 +287,21 @@ namespace FieldTakHub.Builder.Services
                     (T("D. Siły własne", "D. Friendly forces"), d.FriendlyForces)
                 });
 
-                // 2. Misja
-                html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Mission, en)) + "</h2>");
-                Item(html, T("A. Opis fabularny", "A. Story"), d.MissionLoreDesc);
-                html.AppendLine("<div class='mission-box'>" + T("B. Zadanie główne: ", "B. Main task: ") +
-                                (string.IsNullOrWhiteSpace(d.MissionFullStatement) ? "—" : E(d.MissionFullStatement)) + "</div>");
-                Item(html, T("C. Zadania dodatkowe", "C. Additional tasks"), d.AdditionalTasksSummary);
+                // 2. Misja (bez zadania głównego w rozkazie — rozdział tylko z treścią A albo C)
+                bool missionOn = !Off(OpordElements.MainTask);
+                if (missionOn || !string.IsNullOrWhiteSpace(d.MissionLoreDesc) || !string.IsNullOrWhiteSpace(d.AdditionalTasksSummary))
+                {
+                    html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Mission, en)) + "</h2>");
+                    Item(html, T("A. Opis fabularny", "A. Story"), d.MissionLoreDesc);
+                    if (missionOn)
+                        html.AppendLine("<div class='mission-box'>" + T("B. Zadanie główne: ", "B. Main task: ") +
+                                        (string.IsNullOrWhiteSpace(d.MissionFullStatement) ? "—" : E(d.MissionFullStatement)) + "</div>");
+                    Item(html, T("C. Zadania dodatkowe", "C. Additional tasks"), d.AdditionalTasksSummary);
+                }
 
                 // 3. Wykonanie
-                html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Execution, en)) + "</h2>");
+                if (!OpordElements.AllHidden(hidden, OpordSection.Execution))
+                    html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Execution, en)) + "</h2>");
                 Item(html, T("A. Zamiar dowódcy", "A. Commander's intent"), d.CommandersIntent);
                 Item(html, T("B. Koncepcja działania", "B. Concept of operations"), d.ConceptOfOperations);
                 Item(html, T("C. Zadania pododdziałów", "C. Tasks to sub-units"), d.TasksToSubordinateUnits);
@@ -282,11 +319,15 @@ namespace FieldTakHub.Builder.Services
                     html.AppendLine("</tbody></table>");
                 }
 
-                // 4. Łączność i sygnały
-                html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Signals, en)) + "</h2>");
-                html.AppendLine("<h3>" + T("A. Kanały łączności", "A. Radio channels") + "</h3>");
-                html.AppendLine("<div class='sub-p'>" + E(d.SyncedCommsMatrixSummary) + "</div>");
-                var channels = EffectiveChannels(d, info);
+                // 4. Łączność i sygnały (kanały poza rozkazem — bez kanałów z karty strony)
+                if (!OpordElements.AllHidden(hidden, OpordSection.Signals))
+                    html.AppendLine("<h2>" + E(OpordScreenSpec.Heading(OpordSection.Signals, en)) + "</h2>");
+                if (!Off(OpordElements.Channels))
+                {
+                    html.AppendLine("<h3>" + T("A. Kanały łączności", "A. Radio channels") + "</h3>");
+                    html.AppendLine("<div class='sub-p'>" + E(d.SyncedCommsMatrixSummary) + "</div>");
+                }
+                var channels = Off(OpordElements.Channels) ? new List<OpordChannelRow>() : EffectiveChannels(d, info);
                 if (channels.Count > 0)
                 {
                     html.AppendLine("<table><thead><tr><th>" + T("Rola kanału", "Channel role") + "</th><th>" + T("Pasmo", "Band") + "</th><th>" + T("Częstotliwość / kanał", "Frequency / channel") + "</th><th>" + T("Ton / kod", "Tone / code") + "</th></tr></thead><tbody>");
@@ -353,7 +394,7 @@ namespace FieldTakHub.Builder.Services
                     html.AppendLine("</div>");
                 }
 
-                html.AppendLine("<div style='" + bannerStyle + "margin-top:12px;'>" + E(d.Classification) + " — " + E(d.DayTitle) + " — Field TAK Hub</div>");
+                html.AppendLine("<div style='" + bannerStyle + "margin-top:12px;'>" + E(Joined(" — ", d.Classification, d.DayTitle, "Field TAK Hub")) + "</div>");
             }
 
             html.AppendLine("</body></html>");
@@ -373,6 +414,10 @@ namespace FieldTakHub.Builder.Services
             string body = WebUtility.HtmlEncode(text).Replace("\r\n", "\n").Replace("\n", "<br/>");
             html.AppendLine("<div class='sub-p'><b>" + WebUtility.HtmlEncode(label) + ":</b><br/>" + body + "</div>");
         }
+
+        /// <summary>Niepuste części rozdzielone separatorem („KLAUZULA — DZIEŃ 1”; bez klauzuli — samo „DZIEŃ 1”).</summary>
+        private static string Joined(string separator, params string?[] parts) =>
+            string.Join(separator, parts.Select(p => (p ?? "").Trim()).Where(p => p.Length > 0));
 
         private static List<string> MetocLines(OpordDayPlanModel d, bool en)
         {
@@ -407,6 +452,10 @@ namespace FieldTakHub.Builder.Services
             bool en = BuilderShell.IsEnglish;
             string T(string pl, string english) => en ? english : pl;
             var sb = new StringBuilder();
+            var hidden = OpordElements.Hidden(prepared);
+            bool Off(string key) => hidden.Contains(key);
+            string frago = OpordFrago.Discord(prepared.Frago, en);
+            if (frago.Length > 0) sb.AppendLine(frago).AppendLine();
 
             void Line(string label, string? text)
             {
@@ -422,8 +471,11 @@ namespace FieldTakHub.Builder.Services
 
                 sb.AppendLine("# 📋 " + (string.IsNullOrWhiteSpace(d.OperationNumber) ? "OPORD" : d.OperationNumber) + " — " + prepared.EventName +
                               " [" + info.Name + " — " + d.DayTitle + " (" + OpordScreenSpec.DateInputText(d.DateIso) + ")]");
-                sb.AppendLine("`" + d.Classification + "`" + (string.IsNullOrWhiteSpace(d.DtgIssued) ? "" : " | **DTG:** `" + d.DtgIssued + "`") +
-                              (string.IsNullOrWhiteSpace(d.IssuingHq) ? "" : " | **" + T("Sztab", "HQ") + ":** `" + d.IssuingHq + "`"));
+                var tags = new List<string>();
+                if (!string.IsNullOrWhiteSpace(d.Classification)) tags.Add("`" + d.Classification + "`");
+                if (!string.IsNullOrWhiteSpace(d.DtgIssued)) tags.Add("**DTG:** `" + d.DtgIssued + "`");
+                if (!string.IsNullOrWhiteSpace(d.IssuingHq)) tags.Add("**" + T("Sztab", "HQ") + ":** `" + d.IssuingHq + "`");
+                if (tags.Count > 0) sb.AppendLine(string.Join(" | ", tags));
                 Line(T("Rejon", "Area"), d.LocationName);
                 Line(T("Mapy", "Maps"), d.MapReferences);
                 Line(T("Harmonogram dnia", "Day schedule"), d.DaySpecificTasks);
@@ -431,21 +483,29 @@ namespace FieldTakHub.Builder.Services
                 if (weather.Count > 0) sb.AppendLine("- **" + T("Pogoda i światło", "Weather and light") + ":** " + string.Join(" · ", weather));
                 sb.AppendLine("---");
 
-                sb.AppendLine("## 1️⃣ " + OpordScreenSpec.Heading(OpordSection.Situation, en));
-                Line(T("A. Obszar zainteresowania", "A. Area of interest"), d.AreaOfInterestPoiDesc);
-                Line(T("B. Teren i pogoda", "B. Terrain and weather"), d.TerrainAndWeather);
-                Line(T("C. Siły przeciwnika", "C. Enemy forces"), d.EnemyForces);
-                Line(T("D. Siły własne", "D. Friendly forces"), d.FriendlyForces);
-                sb.AppendLine();
+                // Rozdział bez żadnego elementu w rozkazie (wszystkie odznaczone) — bez nagłówka.
+                if (!OpordElements.AllHidden(hidden, OpordElements.AreaOfInterest, OpordElements.Terrain, OpordElements.Enemy, OpordElements.Friendly))
+                {
+                    sb.AppendLine("## 1️⃣ " + OpordScreenSpec.Heading(OpordSection.Situation, en));
+                    Line(T("A. Obszar zainteresowania", "A. Area of interest"), d.AreaOfInterestPoiDesc);
+                    Line(T("B. Teren i pogoda", "B. Terrain and weather"), d.TerrainAndWeather);
+                    Line(T("C. Siły przeciwnika", "C. Enemy forces"), d.EnemyForces);
+                    Line(T("D. Siły własne", "D. Friendly forces"), d.FriendlyForces);
+                    sb.AppendLine();
+                }
 
-                sb.AppendLine("## 2️⃣ " + OpordScreenSpec.Heading(OpordSection.Mission, en));
-                Line(T("A. Opis fabularny", "A. Story"), d.MissionLoreDesc);
-                if (!string.IsNullOrWhiteSpace(d.MissionFullStatement))
-                    sb.AppendLine("> 🎯 **" + T("B. Zadanie główne", "B. Main task") + ":** **" + d.MissionFullStatement + "**");
-                Line(T("C. Zadania dodatkowe", "C. Additional tasks"), d.AdditionalTasksSummary);
-                sb.AppendLine();
+                if (!OpordElements.AllHidden(hidden, OpordSection.Mission))
+                {
+                    sb.AppendLine("## 2️⃣ " + OpordScreenSpec.Heading(OpordSection.Mission, en));
+                    Line(T("A. Opis fabularny", "A. Story"), d.MissionLoreDesc);
+                    if (!string.IsNullOrWhiteSpace(d.MissionFullStatement))
+                        sb.AppendLine("> 🎯 **" + T("B. Zadanie główne", "B. Main task") + ":** **" + d.MissionFullStatement + "**");
+                    Line(T("C. Zadania dodatkowe", "C. Additional tasks"), d.AdditionalTasksSummary);
+                    sb.AppendLine();
+                }
 
-                sb.AppendLine("## 3️⃣ " + OpordScreenSpec.Heading(OpordSection.Execution, en));
+                if (!OpordElements.AllHidden(hidden, OpordSection.Execution))
+                    sb.AppendLine("## 3️⃣ " + OpordScreenSpec.Heading(OpordSection.Execution, en));
                 Line(T("A. Zamiar dowódcy", "A. Commander's intent"), d.CommandersIntent);
                 Line(T("B. Koncepcja działania", "B. Concept of operations"), d.ConceptOfOperations);
                 Line(T("C. Zadania pododdziałów", "C. Tasks to sub-units"), d.TasksToSubordinateUnits);
@@ -461,9 +521,11 @@ namespace FieldTakHub.Builder.Services
                 }
                 sb.AppendLine();
 
-                sb.AppendLine("## 4️⃣ " + OpordScreenSpec.Heading(OpordSection.Signals, en));
-                sb.AppendLine("**" + T("A. Kanały łączności", "A. Radio channels") + ":** " + d.SyncedCommsMatrixSummary);
-                var channels = EffectiveChannels(d, info);
+                if (!OpordElements.AllHidden(hidden, OpordSection.Signals))
+                    sb.AppendLine("## 4️⃣ " + OpordScreenSpec.Heading(OpordSection.Signals, en));
+                if (!Off(OpordElements.Channels))
+                    sb.AppendLine("**" + T("A. Kanały łączności", "A. Radio channels") + ":** " + d.SyncedCommsMatrixSummary);
+                var channels = Off(OpordElements.Channels) ? new List<OpordChannelRow>() : EffectiveChannels(d, info);
                 if (channels.Count > 0)
                 {
                     sb.AppendLine("```text");
@@ -489,7 +551,8 @@ namespace FieldTakHub.Builder.Services
                 Line(T("F. Leczenie i respawn", "F. Medical and respawn"), d.MedevacRules);
                 sb.AppendLine();
 
-                sb.AppendLine("## 5️⃣ " + OpordScreenSpec.Heading(OpordSection.Logistics, en));
+                if (!OpordElements.AllHidden(hidden, OpordSection.Logistics))
+                    sb.AppendLine("## 5️⃣ " + OpordScreenSpec.Heading(OpordSection.Logistics, en));
                 Line(T("A. Zaopatrzenie i styl wyposażenia", "A. Supply and loadout"), d.RespawnAndSupply);
                 Line(T("B. Szpejlista", "B. Gear checklist"), d.SquadGearChecklist);
                 Line(T("C. Wyposażenie specjalne", "C. Special equipment"), d.SpecialEquipment);

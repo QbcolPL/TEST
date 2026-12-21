@@ -30,6 +30,9 @@ Generator OPORD:
    modele rozkazu, rozkazy w pamięci), bez zmiany działania.
 4. [Etap 4](BUILDER_OPORD_ETAP4.md) — pliki silnika rozkazu bez wyłączonych ostrzeżeń kompilatora; przy okazji
    „🎲 Nowy klucz” w karcie strony generatora paczek pyta przed zmianą i pokazuje odcisk nowego klucza.
+5. [FRAGO](FRAGO.md) — „📣 Wydaj FRAGO”: numerowana zmiana rozkazu z listą zmian, na wydruku i w `opord.json`.
+6. [Elementy na ptaszek i data z kalendarza](OPORD_ELEMENTY_I_DATA.md) — każdy punkt rozkazu można wyłączyć
+   ptaszkiem dla wszystkich dni rozkazu strony; data dnia DD-MM-RRRR z kalendarzem, dzisiejsza dla nowego rozkazu.
 
 Programator płytek USB:
 
@@ -45,6 +48,8 @@ Aplikacja Android:
    w ATAK z karty strony w Builderze („Kolor w ATAK”).
 4. [Wersja 1.1.3](ANDROID_1_1_3.md) — pełny rozkaz drukuje się i zapisuje jako PDF; „Udostępnij rozkaz”: PDF, plik
    dokumentu do innej aplikacji, kod QR dla drugiego telefonu (rozkaz idzie z dokumentem i mapą).
+5. [Wersja 1.2.0](FRAGO.md) — pasek FRAGO w zakładce OPORD i oznaczone zmiany rozkazu; bez bloku kanałów, gdy
+   rozkaz go wyłączył ([elementy na ptaszek](OPORD_ELEMENTY_I_DATA.md)).
 
 Generator map:
 

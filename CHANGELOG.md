@@ -1,5 +1,31 @@
 # Zmiany
 
+## Generator OPORD: elementy na ptaszek i data z kalendarza (Builder i aplikacja Android 1.2.0)
+
+- Każdy punkt rozkazu ma przy tytule ptaszek „w rozkazie” (np. „D. Klucz SARNEG”, „Pogoda i światło”, załączniki).
+  Domyślnie wszystkie są zaznaczone. Odznaczony element obowiązuje we wszystkich dniach rozkazu strony: zwija się
+  na ekranie i znika z wydruku A4, PDF, Discorda, paczki strony, rozkazu przez Wi-Fi i FRAGO. Rozdział bez elementów
+  nie ma nagłówka. Wpisana treść zostaje w projekcie (`HiddenItems` w rozkazie strony).
+- Przełączniki w wierszach składu, Załącznika 1 i Załącznika 3 nazywają się teraz „… w tym dniu”, bo działają osobno
+  dla każdego dnia.
+- Data dnia: zapis DD-MM-RRRR, klik w pole otwiera kalendarz z przyciskiem „Dziś”, datę można też wpisać ręcznie.
+  Nowy rozkaz i puste pole dostają dzisiejszą datę systemową; zapisany rozkaz zostaje przy swojej dacie.
+- Telefon 1.2.0: blok „A. Kanały łączności” znika, gdy rozkaz go wyłączył (wcześniej telefon dokładał kanały z paczki).
+- Opis i klucze elementów: `docs/OPORD_ELEMENTY_I_DATA.md`.
+
+## FRAGO: zmiana rozkazu w trakcie gry (Builder i aplikacja Android 1.2.0)
+
+- Builder: „📣 Wydaj FRAGO” na ekranie rozkazu strony. Builder porównuje rozkaz z ostatnio wydanym dzień po dniu,
+  punkt po punkcie, pokazuje listę zmian i proponuje zdanie dla graczy. FRAGO dostaje kolejny numer i czas wydania.
+- Wydany rozkaz to kopia w pliku projektu (`opord.issued`): do pierwszego FRAGO zapisuje ją budowa paczki strony,
+  potem każde FRAGO. „Nowa gra” w oknie FRAGO zaczyna numerację od nowa.
+- Wydruk A4, PDF i „Kopiuj na Discorda” mają na górze FRAGO z tabelą zmian. Kod „Rozkaz przez Wi-Fi” od razu wydaje
+  nową wersję, a paczka strony staje się nieaktualna.
+- Telefon 1.2.0: w zakładce OPORD pasek „FRAGO nr N · godzina” ze zdaniem i listą zmian, kropka przy dniach ze
+  zmianami, „ZMIANA” przy rozdziałach i punktach, krótkie wartości „było → jest”. Nic nie trzeba potwierdzać.
+  Aplikacja 1.1.3 i starsze pokazują rozkaz bez oznaczeń, bez błędów.
+- Opis i format pola `Frago` w `opord.json`: `docs/FRAGO.md`.
+
 ## Aplikacja Android 1.1.3: rozkaz — drukowanie, PDF i udostępnianie
 
 - Przycisk „Drukuj / zapisz jako PDF” w pełnym rozkazie działa: otwiera okno drukowania Androida z drukarkami

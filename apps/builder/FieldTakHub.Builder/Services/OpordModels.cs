@@ -139,6 +139,34 @@ namespace FieldTakHub.Builder.Services
         public string Annex2TasksAnalysis { get; set; } = "ZAŁĄCZNIK 2 — OPRACOWANIE ZADAŃ:\n• Analiza priorytetów punktowych, okna czasowe na wykonanie misji specjalnych oraz podział zespołów na zadania równoległe.";
     }
 
+    /// <summary>
+    /// Jedna zmiana FRAGO (paczka 2.2): dzień, rozdział i punkt rozkazu jak na wydruku i w telefonie, stara i nowa wartość.
+    /// Telefon (Opord.kt) czyta te pola z opord.json — nazw nie zmieniać. Format: docs/FRAGO.md.
+    /// </summary>
+    internal sealed class OpordFragoChange
+    {
+        /// <summary>Nazwa dnia („Dzień 1”) i jego data — po nich telefon znajduje dzień.</summary>
+        public string Day { get; set; } = "";
+        public string DateIso { get; set; } = "";
+        /// <summary>Rozdział jak OpordSection: 0 nagłówek dnia, 1–5 rozdziały rozkazu, 6 załączniki.</summary>
+        public int Section { get; set; }
+        /// <summary>Punkt rozkazu po polsku, tak jak na wydruku i w telefonie („A. Kanały łączności”, „Rejon”).</summary>
+        public string Item { get; set; } = "";
+        /// <summary>Stara i nowa wartość, gdy obie są krótkie (jedna linia, do 60 znaków); dłuższy tekst — oba pola puste.</summary>
+        public string Old { get; set; } = "";
+        public string New { get; set; } = "";
+    }
+
+    /// <summary>FRAGO — zmiana rozkazu w trakcie gry: kolejny numer, czas wydania, jedno zdanie organizatora i lista zmian.</summary>
+    internal sealed class OpordFragoModel
+    {
+        public int Number { get; set; }
+        /// <summary>Czas wydania z przesunięciem strefy, np. „2027-02-14T13:20:00+01:00”.</summary>
+        public string IssuedAt { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public List<OpordFragoChange> Changes { get; set; } = new List<OpordFragoChange>();
+    }
+
     internal sealed class OpordParagraphModel
     {
         public string EventName { get; set; } = "Operacja Taktyczna";
@@ -146,6 +174,15 @@ namespace FieldTakHub.Builder.Services
         public string TargetFaction { get; set; } = "BLUFOR";
         public List<OpordDayPlanModel> Days { get; set; } = new List<OpordDayPlanModel>();
         public int ActiveDayIndex { get; set; } = 0;
+
+        /// <summary>Telefon: ostatnie FRAGO strony (null — rozkaz bez zmian od wydania). Nie jest polem dnia ani dawnym polem ogólnym.</summary>
+        public OpordFragoModel? Frago { get; set; }
+
+        /// <summary>
+        /// Elementy rozkazu wyłączone ptaszkiem (klucze OpordElements, np. „signals.sarneg”) — wspólne dla wszystkich dni
+        /// rozkazu strony. Pusta lista: wszystkie elementy w rozkazie. Telefon czyta to pole z opord.json — nazwy nie zmieniać.
+        /// </summary>
+        public List<string> HiddenItems { get; set; } = new List<string>();
         public string MetocCondition { get; set; } = "-";
         public string MetocTemperature { get; set; } = "-";
         public string MetocWind { get; set; } = "-";

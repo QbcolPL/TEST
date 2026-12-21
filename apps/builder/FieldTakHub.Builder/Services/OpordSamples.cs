@@ -79,32 +79,46 @@ namespace FieldTakHub.Builder.Services
             return Texts.Value.Contains(text) || LegacyDayTemplates.Value.Any(r => r.IsMatch(text));
         }
 
-        public static int Count(OpordDayPlanModel day, OpordSection section)
+        /// <summary>Pole należy do elementu wyłączonego ptaszkiem (OpordElements) — nie trafia do rozkazu, więc się nie liczy.</summary>
+        private static bool Off(ISet<string>? hidden, string field)
+        {
+            if (hidden == null || hidden.Count == 0) return false;
+            string? key = OpordElements.KeyOfField(field);
+            return key != null && hidden.Contains(key);
+        }
+
+        private static bool On(OpordTextField field, OpordDayPlanModel day, ISet<string>? hidden) =>
+            field.IsUsed(day) && !Off(hidden, field.Key);
+
+        /// <summary>Teksty przykładowe w sekcji; hidden — elementy wyłączone ptaszkiem w rozkazie strony (nie liczą się).</summary>
+        public static int Count(OpordDayPlanModel day, OpordSection section, ISet<string>? hidden = null)
         {
             if (day == null) return 0;
-            int count = TextFields.Count(f => f.Section == section && f.IsUsed(day) && IsSample(f.Get(day)));
-            if (section == OpordSection.Execution && day.EnableSquadRosterTable && IsDefaultRoster(day.SquadRoster)) count++;
-            if (section == OpordSection.Signals && IsDefaultCodewords(day.CodewordsTable)) count++;
+            int count = TextFields.Count(f => f.Section == section && On(f, day, hidden) && IsSample(f.Get(day)));
+            if (section == OpordSection.Execution && day.EnableSquadRosterTable && !Off(hidden, nameof(OpordDayPlanModel.SquadRoster)) &&
+                IsDefaultRoster(day.SquadRoster)) count++;
+            if (section == OpordSection.Signals && !Off(hidden, nameof(OpordDayPlanModel.CodewordsTable)) && IsDefaultCodewords(day.CodewordsTable)) count++;
             return count;
         }
 
         /// <summary>„Wyczyść teksty przykładowe” w sekcji: wzory znikają, tekst organizatora zostaje. Zwraca liczbę wyczyszczonych pól.</summary>
-        public static int Clear(OpordDayPlanModel day, OpordSection section)
+        public static int Clear(OpordDayPlanModel day, OpordSection section, ISet<string>? hidden = null)
         {
             if (day == null) return 0;
             int cleared = 0;
-            foreach (var field in TextFields.Where(f => f.Section == section && f.IsUsed(day)))
+            foreach (var field in TextFields.Where(f => f.Section == section && On(f, day, hidden)))
             {
                 if (!IsSample(field.Get(day))) continue;
                 field.Set(day, "");
                 cleared++;
             }
-            if (section == OpordSection.Execution && day.EnableSquadRosterTable && IsDefaultRoster(day.SquadRoster))
+            if (section == OpordSection.Execution && day.EnableSquadRosterTable && !Off(hidden, nameof(OpordDayPlanModel.SquadRoster)) &&
+                IsDefaultRoster(day.SquadRoster))
             {
                 day.SquadRoster = new List<OpordRosterRow>();
                 cleared++;
             }
-            if (section == OpordSection.Signals && IsDefaultCodewords(day.CodewordsTable))
+            if (section == OpordSection.Signals && !Off(hidden, nameof(OpordDayPlanModel.CodewordsTable)) && IsDefaultCodewords(day.CodewordsTable))
             {
                 day.CodewordsTable = new List<OpordCodewordRow>();
                 cleared++;
@@ -115,13 +129,14 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>Sekcja bez żadnej treści — w spisie „do uzupełnienia” zamiast ✓.</summary>
-        public static bool IsEmpty(OpordDayPlanModel day, OpordSection section)
+        public static bool IsEmpty(OpordDayPlanModel day, OpordSection section, ISet<string>? hidden = null)
         {
             if (day == null || !SectionsWithTextOnly.Contains(section)) return false;
-            bool anyText = TextFields.Any(f => f.Section == section && f.IsUsed(day) && Normalize(f.Get(day)).Length > 0);
+            bool anyText = TextFields.Any(f => f.Section == section && On(f, day, hidden) && Normalize(f.Get(day)).Length > 0);
             if (anyText) return false;
-            if (section == OpordSection.Execution && day.EnableSquadRosterTable && (day.SquadRoster?.Count ?? 0) > 0) return false;
-            if (section == OpordSection.Logistics && !IsEmptyLink(day.GameRulesLink)) return false;
+            if (section == OpordSection.Execution && day.EnableSquadRosterTable && !Off(hidden, nameof(OpordDayPlanModel.SquadRoster)) &&
+                (day.SquadRoster?.Count ?? 0) > 0) return false;
+            if (section == OpordSection.Logistics && !Off(hidden, nameof(OpordDayPlanModel.GameRulesLink)) && !IsEmptyLink(day.GameRulesLink)) return false;
             return true;
         }
 

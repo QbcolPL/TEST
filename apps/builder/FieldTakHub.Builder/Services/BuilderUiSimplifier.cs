@@ -151,6 +151,8 @@ namespace FieldTakHub.Builder.Services
                     if (opordExports.ContainsKey(fac.Name)) continue;
                     var prepared = OpordExport.Prepare(win, fac.Name);
                     opordExports[fac.Name] = (prepared, OpordExport.Html(fac.Name, prepared), OpordExport.Json(prepared));
+                    // FRAGO (paczka 2.2): do pierwszego FRAGO strony wydany rozkaz to ten z ostatnio zbudowanej paczki.
+                    if (OpordFrago.RememberBuilt(fac.Name, prepared)) TacticalConfigPanel.MarkDirty();
                 }
 
                 await Task.Run(() =>

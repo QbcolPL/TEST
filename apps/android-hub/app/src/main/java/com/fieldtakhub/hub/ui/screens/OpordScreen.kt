@@ -70,6 +70,8 @@ import com.fieldtakhub.hub.core.OpordChannel
 import com.fieldtakhub.hub.core.OpordCodeword
 import com.fieldtakhub.hub.core.OpordColumns
 import com.fieldtakhub.hub.core.OpordDay
+import com.fieldtakhub.hub.core.OpordFrago
+import com.fieldtakhub.hub.core.OpordFragoChange
 import com.fieldtakhub.hub.core.OpordParser
 import com.fieldtakhub.hub.core.SarnegKey
 import com.fieldtakhub.hub.core.VoiceChannel
@@ -118,6 +120,9 @@ fun OpordScreen(state: HubState, vm: HubViewModel) {
             listOf(opord.eventName, opord.operationNumber, opord.faction).filter { it.isNotBlank() }.joinToString(" · "),
             color = Hub.TextDim, fontSize = 13.sp
         )
+        // FRAGO (Builder 2.2): the bar on top, a dot on the days with changes, the changed items marked in amber.
+        val frago = opord.frago
+        if (frago != null) FragoBanner(frago)
         // Opens on today's day (before the event: the first one), like the day bar in Builder.
         var selected by rememberSaveable(source.id) { mutableIntStateOf(opord.dayIndexFor(LocalDate.now())) }
         val mapIndex = opord.days.size
@@ -126,11 +131,15 @@ fun OpordScreen(state: HubState, vm: HubViewModel) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            opord.days.forEachIndexed { i, d -> BracketTab(d.chip, shown == i) { selected = i } }
+            opord.days.forEachIndexed { i, d ->
+                val changed = frago?.changesFor(d)?.isNotEmpty() == true
+                BracketTab(if (changed) d.chip + " •" else d.chip, shown == i) { selected = i }
+            }
             BracketTab("Mapa", shown == mapIndex) { selected = mapIndex }
         }
         if (shown < opord.days.size) {
-            DayView(opord.days[shown], opord.eventName, source, state, vm)
+            val day = opord.days[shown]
+            DayView(day, opord.eventName, source, state, vm, frago?.changesFor(day).orEmpty())
         } else {
             MapView(source, opord.days, vm)
         }
@@ -214,13 +223,49 @@ internal fun sideChannelsFor(source: StoredPackage, state: HubState): List<Voice
     return if (side.isBlank() || active.faction.equals(side, ignoreCase = true)) active.voiceChannels else emptyList()
 }
 
+/** The FRAGO bar (Builder 2.2): number and time, the organizer's sentence and the changes, four of them until opened. */
 @Composable
-private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, state: HubState, vm: HubViewModel) {
+private fun FragoBanner(frago: OpordFrago) {
+    var all by rememberSaveable(frago.number, frago.issuedAt) { mutableStateOf(false) }
+    val listed = if (all) frago.changes else frago.changes.take(4)
+    Spacer(Modifier.height(10.dp))
+    HubPanel(border = Hub.Amber) {
+        Text(frago.title(LocalDate.now()), color = Hub.Amber, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 0.6.sp)
+        if (frago.summary.isNotBlank()) {
+            Text(frago.summary, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (frago.changes.isNotEmpty()) {
+            Text(
+                "Zmiany w rozkazie: ${frago.changes.size} · oznaczone na żółto",
+                color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+            )
+            for (c in listed) Text("• " + c.line, color = Hub.Text, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            if (frago.changes.size > 4) {
+                Text(
+                    if (all) "Pokaż mniej" else "Pokaż wszystkie (${frago.changes.size})",
+                    color = Hub.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp).clickable { all = !all }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayView(
+    day: OpordDay,
+    eventName: String,
+    source: StoredPackage,
+    state: HubState,
+    vm: HubViewModel,
+    changes: List<OpordFragoChange> = emptyList()
+) {
     val mesh: MeshConfig? = source.pkg.mesh ?: state.active?.pkg?.mesh
     val sideChannels = sideChannelsFor(source, state)
+    val headerChanges = changes.filter { it.section == 0 }
 
     // Header of the printout: classification banner, order, day and date, HQ, DTG, area, maps.
-    HubPanel(border = if (day.secret) Hub.Red else Hub.Border) {
+    HubPanel(border = if (day.secret) Hub.Red else if (headerChanges.isNotEmpty()) Hub.Amber else Hub.Border) {
         Text(
             day.banner, color = if (day.secret) Hub.Red else Hub.TextDim, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
@@ -237,6 +282,12 @@ private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, sta
         if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), color = Hub.TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         if (day.locationName.isNotBlank()) Text("${OpordColumns.AREA}: ${day.locationName}", color = Hub.TextDim, fontSize = 12.sp)
         if (day.mapReferences.isNotBlank()) Text("${OpordColumns.MAPS}: ${day.mapReferences}", color = Hub.TextDim, fontSize = 12.sp)
+        for (c in headerChanges) {
+            Text(
+                "● " + c.item + if (c.hasValues) ": " + c.valueText else " — zmiana",
+                color = Hub.Amber, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
     }
 
     if (day.metoc.isNotEmpty() || day.schedule.isNotBlank()) {
@@ -260,13 +311,21 @@ private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, sta
     // Sections 1–5 and the annexes in Builder's order; mission and communications open first.
     Spacer(Modifier.height(10.dp))
     for (section in day.sections) {
-        var open by remember(day.title, day.dateIso, section.heading) { mutableStateOf(section.number == "2" || section.number == "4") }
-        HubPanel(modifier = Modifier.padding(vertical = 4.dp)) {
+        val index = OpordFrago.sectionIndex(section)
+        val sectionChanges = changes.filter { it.section == index }
+        var open by remember(day.title, day.dateIso, section.heading) {
+            mutableStateOf(section.number == "2" || section.number == "4" || sectionChanges.isNotEmpty())
+        }
+        HubPanel(modifier = Modifier.padding(vertical = 4.dp), border = if (sectionChanges.isEmpty()) Hub.Border else Hub.Amber) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
                 Text(section.heading, color = Hub.Text, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, modifier = Modifier.weight(1f))
+                if (sectionChanges.isNotEmpty()) {
+                    Badge("ZMIANA", Hub.Amber)
+                    Spacer(Modifier.width(6.dp))
+                }
                 Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = Hub.TextDim)
             }
-            if (open) for (block in section.blocks) BlockView(block, day, sideChannels, mesh)
+            if (open) for (block in section.blocks) BlockView(block, day, sideChannels, mesh, sectionChanges.filter { it.item == block.label })
         }
     }
     if (source.pkg.opordHtmlEntry != null) {
@@ -277,23 +336,34 @@ private fun DayView(day: OpordDay, eventName: String, source: StoredPackage, sta
     SecondaryButton("Udostępnij rozkaz", Icons.Filled.Share, Modifier.fillMaxWidth()) { vm.showOpordShare(true) }
 }
 
+/** Label of an item; an item changed by the FRAGO is amber with „ZMIANA” and, for short values, „old → new” below. */
 @Composable
-private fun BlockLabel(text: String, warn: Boolean = false) {
+private fun BlockLabel(text: String, warn: Boolean = false, changes: List<OpordFragoChange> = emptyList()) {
+    val changed = changes.isNotEmpty()
     Text(
-        text, color = if (warn) Hub.Amber else Hub.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        if (changed) "$text · ZMIANA" else text, color = if (warn || changed) Hub.Amber else Hub.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
     )
+    for (c in changes.filter { it.hasValues }) {
+        Text(c.valueText, color = Hub.Amber, fontSize = 13.sp, fontFamily = Mono, modifier = Modifier.padding(bottom = 2.dp))
+    }
 }
 
 @Composable
-private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<VoiceChannel>, mesh: MeshConfig?) {
+private fun BlockView(
+    block: OpordBlock,
+    day: OpordDay,
+    sideChannels: List<VoiceChannel>,
+    mesh: MeshConfig?,
+    changes: List<OpordFragoChange> = emptyList()
+) {
     when (block) {
         is OpordBlock.Para -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             Text(block.value, color = Hub.Text, fontSize = 14.sp, lineHeight = 20.sp)
         }
         is OpordBlock.Task -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             val shape = RoundedCornerShape(8.dp)
             Text(
                 block.value, color = Hub.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp,
@@ -301,7 +371,7 @@ private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<Voice
             )
         }
         is OpordBlock.ChannelTable -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             if (block.summary.isNotBlank()) Text(block.summary, color = Hub.TextDim, fontSize = 12.sp, lineHeight = 17.sp)
             val rows = day.channelRows(sideChannels)
             for (c in rows) ChannelRow(c)
@@ -310,15 +380,15 @@ private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<Voice
             if (day.channels.isNotEmpty()) Text("Własna tabela kanałów tego dnia.", color = Hub.Muted, fontSize = 11.sp)
         }
         is OpordBlock.CodewordTable -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             for (c in block.rows) CodewordRow(c)
         }
         is OpordBlock.SarnegTable -> {
-            BlockLabel(block.label + if (block.key.valid) "" else " — " + block.key.note, warn = !block.key.valid)
+            BlockLabel(block.label + if (block.key.valid) "" else " — " + block.key.note, warn = !block.key.valid, changes = changes)
             SarnegGrid(block.key)
         }
         is OpordBlock.RosterTable -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             for (r in block.rows) {
                 Text(r.callsign.ifBlank { "—" }, color = Hub.Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                 val detail = listOf(r.role, r.gear).filter { it.isNotBlank() }.joinToString(" · ")
@@ -326,7 +396,7 @@ private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<Voice
             }
         }
         is OpordBlock.RoleTable -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             for (r in block.rows) {
                 Text(
                     r.name + if (r.dutyMode.isBlank()) "" else " · " + r.dutyMode,
@@ -336,7 +406,7 @@ private fun BlockView(block: OpordBlock, day: OpordDay, sideChannels: List<Voice
             }
         }
         is OpordBlock.MapAnnex -> {
-            BlockLabel(block.label)
+            BlockLabel(block.label, changes = changes)
             if (block.title.isNotBlank()) Text(block.title, color = Hub.Text, fontWeight = FontWeight.SemiBold)
             if (block.notes.isNotBlank()) Text(block.notes, color = Hub.TextDim, fontSize = 13.sp)
             Text("Mapa jest w zakładce „Mapa”.", color = Hub.Muted, fontSize = 12.sp)

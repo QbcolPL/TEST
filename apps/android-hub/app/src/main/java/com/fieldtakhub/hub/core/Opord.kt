@@ -1,6 +1,7 @@
 package com.fieldtakhub.hub.core
 
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.Locale
 
 /** Operation order (OPORD) as written by Builder's OPORD engine (opord.json, PascalCase keys). */
@@ -105,11 +106,65 @@ data class OpordDay(
     }
 }
 
+/**
+ * One change of a FRAGO (Builder: OpordFragoChange): the day, the section 0–6 (0 = day header, 1–5 = sections,
+ * 6 = annexes), the item named as on the printout („A. Kanały łączności”, „Rejon”) and the old and new value when both are short.
+ */
+data class OpordFragoChange(
+    val day: String,
+    val dateIso: String,
+    val section: Int,
+    val item: String,
+    val old: String,
+    val new: String
+) {
+    /** Both values empty: a long text changed and the phone only marks the item. */
+    val hasValues: Boolean get() = old.isNotEmpty() || new.isNotEmpty()
+
+    /** „446.00625 MHz → 446.03125 MHz”; an empty side is „—”. */
+    val valueText: String get() = old.ifEmpty { "—" } + " → " + new.ifEmpty { "—" }
+
+    /** „Dzień 1 · Rejon: Poligon → Las” — one line of the FRAGO bar. */
+    val line: String get() = listOf(day, item).filter { it.isNotBlank() }.joinToString(" · ") + if (hasValues) ": $valueText" else ""
+}
+
+/**
+ * FRAGO — the change of the order Builder issued during the game (opord.json „Frago”, docs/FRAGO.md): number, time,
+ * the organizer's sentence and the changes. The phone only shows it: there is nothing to confirm.
+ */
+data class OpordFrago(val number: Int, val issuedAt: String, val summary: String, val changes: List<OpordFragoChange>) {
+    /** Changes of [day]: the same day name and, when both have one, the same date. */
+    fun changesFor(day: OpordDay): List<OpordFragoChange> = changes.filter { matches(it, day) }
+
+    /** „FRAGO nr 2 · 13:20” when issued [today], „FRAGO nr 2 · 14.02 13:20” on another day. */
+    fun title(today: LocalDate): String {
+        val time = try { OffsetDateTime.parse(issuedAt.trim()) } catch (e: Exception) { null }
+        val text = when {
+            time == null -> ""
+            time.toLocalDate() == today -> String.format(Locale.ROOT, "%02d:%02d", time.hour, time.minute)
+            else -> String.format(Locale.ROOT, "%02d.%02d %02d:%02d", time.dayOfMonth, time.monthValue, time.hour, time.minute)
+        }
+        return "FRAGO nr $number" + if (text.isEmpty()) "" else " · $text"
+    }
+
+    companion object {
+        /** Section number of a change for the phone's section: „1”…„5”, the annexes („”) are 6. */
+        fun sectionIndex(section: OpordSection): Int = section.number.toIntOrNull() ?: 6
+
+        private fun matches(c: OpordFragoChange, day: OpordDay): Boolean {
+            if (!c.day.trim().equals(day.title.trim(), ignoreCase = true)) return false
+            return c.dateIso.isBlank() || day.dateIso.isBlank() || c.dateIso.trim() == day.dateIso.trim()
+        }
+    }
+}
+
 data class Opord(
     val eventName: String,
     val faction: String,
     val operationNumber: String,
-    val days: List<OpordDay>
+    val days: List<OpordDay>,
+    /** The last FRAGO of the side (Builder 2.2), null when the order has not changed since it was issued. */
+    val frago: OpordFrago? = null
 ) {
     val codewords: List<OpordCodeword> get() = days.flatMap { it.codewords }.distinct()
 
@@ -214,7 +269,25 @@ object OpordParser {
         val dayObjs = root.objects("Days", "days").filter { it.bool("IncludeInExport", "includeInExport") != false }
         val days = if (dayObjs.isEmpty()) listOf(day(root, root, 0)) else dayObjs.mapIndexed { i, d -> day(d, root, i) }
         val opNumber = days.firstOrNull()?.operationNumber?.ifBlank { null } ?: root.text("OperationNumber", "operationNumber")
-        return Opord(event, faction, opNumber, days)
+        return Opord(event, faction, opNumber, days, frago(root))
+    }
+
+    /** FRAGO of the order (Builder 2.2, docs/FRAGO.md); none without a number above 0. */
+    fun frago(root: JsonObj): OpordFrago? {
+        val f = root.obj("Frago", "frago") ?: return null
+        val number = f.int("Number", "number") ?: return null
+        if (number <= 0) return null
+        val changes = f.objects("Changes", "changes").map {
+            OpordFragoChange(
+                day = it.text("Day", "day"),
+                dateIso = it.text("DateIso", "dateIso"),
+                section = it.int("Section", "section") ?: 0,
+                item = it.text("Item", "item"),
+                old = it.text("Old", "old"),
+                new = it.text("New", "new")
+            )
+        }.filter { it.item.isNotBlank() }
+        return OpordFrago(number, f.text("IssuedAt", "issuedAt"), f.text("Summary", "summary"), changes)
     }
 
     fun looksLikeOpord(root: JsonObj): Boolean =
@@ -284,7 +357,19 @@ object OpordParser {
         return t == "https://" || t == "http://"
     }
 
+    /** Builder (grudzień 2026): element rozkazu „A. Kanały łączności” wyłączony ptaszkiem w rozkazie strony. */
+    const val CHANNELS_ELEMENT = "signals.channels"
+
+    /**
+     * Elementy rozkazu wyłączone ptaszkiem w Builderze (HiddenItems w opord.json, klucze jak „signals.sarneg”).
+     * Builder wysyła je z pustymi polami, więc znikają same; lista jest potrzebna tylko tam, gdzie telefon dokłada
+     * coś z paczki — kanały strony w bloku „A. Kanały łączności”.
+     */
+    fun hiddenItems(root: JsonObj): Set<String> =
+        root.strings("HiddenItems").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
     private fun day(d: JsonObj, root: JsonObj, index: Int): OpordDay {
+        val hidden = hiddenItems(root)
         fun v(vararg keys: String): String {
             val own = d.text(*keys)
             if (own.isNotBlank() && own != "-") return own
@@ -367,7 +452,7 @@ object OpordParser {
             ),
             section(
                 "4", "Łączność i sygnały",
-                OpordBlock.ChannelTable("A. Kanały łączności", d.text("SyncedCommsMatrixSummary")),
+                if (CHANNELS_ELEMENT in hidden) null else OpordBlock.ChannelTable("A. Kanały łączności", d.text("SyncedCommsMatrixSummary")),
                 para("B. Kryptonimy obiektów", v("TargetCodeNames")),
                 if (codewords.isEmpty()) null else OpordBlock.CodewordTable("C. Słowa kodowe", codewords),
                 if (sarneg.isBlank()) null else OpordBlock.SarnegTable("D. Klucz SARNEG", SarnegRules.key(sarneg)),

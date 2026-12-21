@@ -306,6 +306,7 @@ namespace FieldTakHub.Builder.Services
             }
             foreach (var d in m.Days) EnsureDayShape(d);
             m.ActiveDayIndex = Math.Clamp(m.ActiveDayIndex, 0, m.Days.Count - 1);
+            OpordElements.Normalize(m);
         }
 
         /// <summary>
@@ -323,6 +324,13 @@ namespace FieldTakHub.Builder.Services
             d.CustomRolesAnnex ??= new List<OpordRoleDefinitionRow>();
             d.CodewordsTable ??= new List<OpordCodewordRow>();
             d.CustomChannels ??= new List<OpordChannelRow>();
+
+            // Data dnia: pusta albo nieczytelna — dzisiejsza data systemowa; zapis z kropkami (29.11.2026) — ta sama data.
+            // Zapisany rozkaz z poprawną datą zostaje przy swojej dacie.
+            if (!OpordScreenSpec.TryIsoDate(d.DateIso, out _))
+                d.DateIso = OpordScreenSpec.TryParseDate(d.DateIso, out string iso)
+                    ? iso
+                    : DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
             static bool IsPlaceholder(string value) => value.Trim() is "-" or "--";
             if (d.MetocCondition.StartsWith("Brak pobranego raportu", StringComparison.OrdinalIgnoreCase) ||

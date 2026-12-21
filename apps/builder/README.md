@@ -39,7 +39,8 @@ Domyślny projekt roboczy: `Dokumenty\FieldTAKHub\Projects\Field-TAK-Package`.
   modele rozkazu: `Services/OpordModels.cs`; rozkazy stron w pamięci, nowe dni i wzory PL/EN:
   `Services/OpordBuilderManager.cs`; pogoda i światło dnia: `Services/OpordMetocWeatherService.cs`; klucze SARNEG:
   `Services/SarnegDictionaryService.cs`; rozkazy w pliku projektu: `Services/OpordProjectStore.cs`; wydruk, Discord
-  i paczka: `Services/OpordExport.cs`; rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`).
+  i paczka: `Services/OpordExport.cs`; rozkaz przez Wi-Fi na serwerze paczek: `Services/OpordWifi.cs`; elementy
+  rozkazu na ptaszek: `Services/OpordElements.cs`; FRAGO: `Services/OpordFrago.cs`).
 - Programator płytek USB — `Services/MeshtasticUsbProvisionerView.cs` (ekran), `Services/Usb/` (protokół Meshtastic,
   port szeregowy, praca na porcie w tle, reguły i teksty: `UsbBoardSpec.cs`).
 - `Services/Shell/` — reguły bez WPF, z testami: pola stron, status paczki, aktualność paczek stron, rozdawanie paczek,

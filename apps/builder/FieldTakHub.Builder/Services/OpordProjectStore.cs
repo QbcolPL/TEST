@@ -31,6 +31,12 @@ namespace FieldTakHub.Builder.Services
         private static readonly ConcurrentDictionary<string, string> Stamps = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<FactionProfileModel, string> SideKeys = new Dictionary<FactionProfileModel, string>();
 
+        /// <summary>
+        /// Ostatnio wydany rozkaz każdej strony (kopia z OpordFrago.Snapshot) — z nim porównuje „Wydaj FRAGO”. W projekcie
+        /// w polu „opord.issued” (nazwa strony → kopia), poza rozkazem strony, więc nie trafia do opord.json w paczce.
+        /// </summary>
+        private static readonly Dictionary<string, JsonObject> Issued = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Rozkazy zastąpione (otwarty projekt, nowy projekt, przywrócona sesja) — ekran rysuje się od nowa.</summary>
         internal static event Action? Replaced;
 
@@ -63,12 +69,39 @@ namespace FieldTakHub.Builder.Services
                 if (Images.TryGetValue(id, out var image))
                     images[id] = new JsonObject { ["mime"] = image.Mime, ["data"] = image.Base64 };
             }
-            return new JsonObject { ["format"] = FormatVersion, ["sides"] = sides, ["images"] = images };
+
+            // Wydane rozkazy (FRAGO) tylko stron, które są w projekcie.
+            var issued = new JsonObject();
+            foreach (var side in sides.OfType<JsonObject>())
+            {
+                string name = Text(side[nameof(OpordParagraphModel.TargetFaction)]).Trim();
+                if (name.Length == 0 || issued.ContainsKey(name) || !Issued.TryGetValue(name, out var snapshot)) continue;
+                issued[name] = snapshot.DeepClone();
+            }
+            return new JsonObject { ["format"] = FormatVersion, ["sides"] = sides, ["images"] = images, ["issued"] = issued };
         }
 
         /// <summary>Pole „opord” pustego projektu (nowy projekt) — bez szukania dawnych rozkazów.</summary>
         public static JsonObject EmptyProjectJson() =>
-            new JsonObject { ["format"] = FormatVersion, ["sides"] = new JsonArray(), ["images"] = new JsonObject() };
+            new JsonObject { ["format"] = FormatVersion, ["sides"] = new JsonArray(), ["images"] = new JsonObject(), ["issued"] = new JsonObject() };
+
+        // ------------------------------------------------------------------ wydany rozkaz (FRAGO)
+
+        /// <summary>Kopia ostatnio wydanego rozkazu strony (paczka 2.2). Null — Builder nie zna jeszcze wydanego rozkazu tej strony.</summary>
+        public static JsonObject? IssuedSnapshot(string? sideName)
+        {
+            string key = (sideName ?? "").Trim();
+            return key.Length > 0 && Issued.TryGetValue(key, out var snapshot) ? (JsonObject)snapshot.DeepClone() : null;
+        }
+
+        /// <summary>Zapamiętuje wydany rozkaz strony (budowa paczki przed pierwszym FRAGO, każde FRAGO). Null — zapomina.</summary>
+        public static void SetIssued(string? sideName, JsonObject? snapshot)
+        {
+            string key = (sideName ?? "").Trim();
+            if (key.Length == 0) return;
+            if (snapshot == null) Issued.Remove(key);
+            else Issued[key] = (JsonObject)snapshot.DeepClone();
+        }
 
         // ------------------------------------------------------------------ odczyt z projektu
 
@@ -83,10 +116,19 @@ namespace FieldTakHub.Builder.Services
             if (root == null) return;
             SideKeys.Clear();
             Images.Clear();
+            Issued.Clear();
 
             var models = new List<OpordParagraphModel>();
             if (root[JsonKey] is JsonObject opord)
             {
+                if (opord["issued"] is JsonObject issued)
+                {
+                    foreach (var entry in issued)
+                    {
+                        string name = (entry.Key ?? "").Trim();
+                        if (name.Length > 0 && entry.Value is JsonObject snapshot) Issued[name] = (JsonObject)snapshot.DeepClone();
+                    }
+                }
                 if (opord["images"] is JsonObject images)
                 {
                     foreach (var entry in images)
@@ -122,6 +164,7 @@ namespace FieldTakHub.Builder.Services
         {
             SideKeys.Clear();
             Images.Clear();
+            Issued.Clear();
             OpordBuilderManager.ClearModels();
             RefreshStamps();
             RemoveLegacySourceCopies(win);
@@ -220,6 +263,7 @@ namespace FieldTakHub.Builder.Services
             if (OpordBuilderManager.RenameModel(key, newName))
             {
                 Stamps.TryRemove(key, out _);
+                if (Issued.Remove(key, out var issued)) Issued[newName] = issued;
                 var model = OpordBuilderManager.AllModels.FirstOrDefault(m => string.Equals(m.TargetFaction, newName, StringComparison.OrdinalIgnoreCase));
                 if (model != null) RefreshStamp(model);
                 OpordView.Refresh();
@@ -298,6 +342,10 @@ namespace FieldTakHub.Builder.Services
         {
             if (node.DeepClone() is not JsonObject copy) return "-";
             copy.Remove(nameof(OpordParagraphModel.ActiveDayIndex));
+            // Pola dodane później (FRAGO, elementy na ptaszek) w stanie domyślnym nie zmieniają znacznika — paczka
+            // zbudowana starszym Builderem z tego samego rozkazu zostaje aktualna.
+            if (copy[nameof(OpordParagraphModel.Frago)] == null) copy.Remove(nameof(OpordParagraphModel.Frago));
+            if (copy[nameof(OpordParagraphModel.HiddenItems)] is JsonArray { Count: 0 }) copy.Remove(nameof(OpordParagraphModel.HiddenItems));
             byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(copy.ToJsonString()));
             return "sha256:" + Convert.ToHexString(hash).ToLowerInvariant();
         }

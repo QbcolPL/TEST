@@ -114,21 +114,37 @@ internal static class OpordScreenSpec
     public static bool TryIsoDate(string? iso, out DateTime date) =>
         DateTime.TryParseExact((iso ?? "").Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
-    /// <summary>Data wpisana w polu dnia: 29.11.2026, 29.11.26 albo 2026-11-29.</summary>
+    /// <summary>
+    /// Data wpisana w polu dnia: DD-MM-RRRR (21-12-2026, 1-2-2027), 21122026, a także 21.12.2026, 21.12.26 i 2026-12-21.
+    /// </summary>
     public static bool TryParseDate(string? text, out string iso)
     {
         iso = "";
         string t = (text ?? "").Trim().Replace(" ", "");
-        string[] formats = { "yyyy-MM-dd", "d.M.yyyy", "dd.MM.yyyy", "d.MM.yyyy", "dd.M.yyyy", "d.M.yy", "dd.MM.yy", "d/M/yyyy", "dd/MM/yyyy" };
+        string[] formats =
+        {
+            "yyyy-MM-dd",
+            "dd-MM-yyyy", "d-M-yyyy", "d-MM-yyyy", "dd-M-yyyy", "dd-MM-yy", "d-M-yy", "ddMMyyyy",
+            "d.M.yyyy", "dd.MM.yyyy", "d.MM.yyyy", "dd.M.yyyy", "d.M.yy", "dd.MM.yy", "d/M/yyyy", "dd/MM/yyyy"
+        };
         if (!DateTime.TryParseExact(t, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)) return false;
         if (date.Year < 2000 || date.Year > 2100) return false;
         iso = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return true;
     }
 
-    /// <summary>Data w polu do edycji: 29.11.2026.</summary>
+    /// <summary>Data na wydruku, w Discordzie i w FRAGO: 29.11.2026.</summary>
     public static string DateInputText(string? iso) =>
         TryIsoDate(iso, out DateTime date) ? date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : (iso ?? "").Trim();
+
+    /// <summary>Zapis daty w polu dnia (z kalendarzem): DD-MM-RRRR, np. 21-12-2026.</summary>
+    public const string DateFieldPattern = "dd-MM-yyyy";
+
+    /// <summary>Data w polu dnia do edycji: 21-12-2026.</summary>
+    public static string DateFieldText(string? iso) =>
+        TryIsoDate(iso, out DateTime date) ? DateFieldText(date) : (iso ?? "").Trim();
+
+    public static string DateFieldText(DateTime date) => date.ToString(DateFieldPattern, CultureInfo.InvariantCulture);
 
     /// <summary>Etykieta dnia w pasku dni: „Dzień 1 · ndz 29.11”.</summary>
     public static string DayChip(string? title, string? iso, bool english)

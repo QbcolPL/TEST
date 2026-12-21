@@ -46,6 +46,7 @@ namespace FieldTakHub.Builder.Services
         private static TextBlock? _inOrderText;
         private static Button? _clearSamplesButton;
         private static TextBlock? _contentDateText;
+        private static TextBlock? _hiddenNote;
         private static readonly Dictionary<OpordSection, Border> NavStatusHosts = new Dictionary<OpordSection, Border>();
         private static readonly List<(Grid Row, FrameworkElement Label, FrameworkElement Field)> Rows = new List<(Grid, FrameworkElement, FrameworkElement)>();
         private static OpordSection _section = OpordSection.Situation;
@@ -323,6 +324,10 @@ namespace FieldTakHub.Builder.Services
             grid.Children.Add(pills);
 
             var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            _fragoText = Label("", 12, FragoBrush, FontWeights.SemiBold);
+            _fragoText.Margin = new Thickness(0, 0, 12, 4);
+            actions.Children.Add(_fragoText);
+            UpdateFragoText();
             _inOrderText = Label("", 12, TacticalConfigPanel.BrushMutedText);
             _inOrderText.Margin = new Thickness(0, 0, 12, 4);
             actions.Children.Add(_inOrderText);
@@ -336,6 +341,7 @@ namespace FieldTakHub.Builder.Services
             print.Margin = new Thickness(0, 0, 6, 4);
             print.Click += (s, e) => PrintOrder();
             actions.Children.Add(print);
+            actions.Children.Add(FragoButton());
 
             var wifi = Button("SecondaryButton", "📡 " + T("Udostępnij przez Wi-Fi", "Share over Wi-Fi"),
                 T("Kod QR rozkazu tej strony na serwerze Wi-Fi Buildera (adres z tokenem strony, jak kod paczki) — telefon z Field TAK Hub pobiera rozkaz bez paczki.",
@@ -591,6 +597,10 @@ namespace FieldTakHub.Builder.Services
                 "“sample” — the section still has sample text, which would go to the printout and the phone."), 11.5, TacticalConfigPanel.BrushMutedText);
             note.Margin = new Thickness(4, 10, 4, 0);
             stack.Children.Add(note);
+            // Elementy odznaczone ptaszkiem — widać od razu, czego brakuje w rozkazie strony.
+            _hiddenNote = Wrapped("", 11.5, WarnText);
+            _hiddenNote.Margin = new Thickness(4, 8, 4, 0);
+            stack.Children.Add(_hiddenNote);
             card.Child = stack;
             column.Children.Add(card);
 
@@ -667,23 +677,33 @@ namespace FieldTakHub.Builder.Services
         private static void UpdateStatuses()
         {
             var day = Day;
-            foreach (var entry in NavStatusHosts) entry.Value.Child = NavStatus(entry.Key, day);
+            var hidden = OpordElements.Hidden(Model);
+            foreach (var entry in NavStatusHosts) entry.Value.Child = NavStatus(entry.Key, day, hidden);
             if (_clearSamplesButton != null)
-                _clearSamplesButton.Visibility = OpordSamples.Count(day, _section) > 0 ? Visibility.Visible : Visibility.Collapsed;
+                _clearSamplesButton.Visibility = OpordSamples.Count(day, _section, hidden) > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_hiddenNote != null)
+            {
+                _hiddenNote.Text = OpordElements.HiddenSummary(hidden, En);
+                _hiddenNote.Visibility = _hiddenNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             UpdateInOrderText();
         }
 
-        private static UIElement NavStatus(OpordSection section, OpordDayPlanModel day)
+        private static UIElement NavStatus(OpordSection section, OpordDayPlanModel day, ISet<string> hidden)
         {
-            int samples = OpordSamples.Count(day, section);
+            // Rozdział bez żadnego elementu w rozkazie (wszystkie odznaczone). Nagłówek ma zawsze datę i nazwę dnia.
+            if (section != OpordSection.Header && OpordElements.AllHidden(hidden, section))
+                return Label(T("poza rozkazem", "not in the order"), 11.5, TacticalConfigPanel.BrushMutedText);
+            int samples = OpordSamples.Count(day, section, hidden);
             if (samples > 0) return Badge(OpordScreenSpec.SamplesBadge(samples, En), WarnText, WarnBg);
             if (section == OpordSection.Annexes)
             {
-                bool roles = day.EnableRolesAnnex && day.CustomRolesAnnex.Any(r => !string.IsNullOrWhiteSpace(r.RoleName));
-                bool tasks = !string.IsNullOrWhiteSpace(day.Annex2TasksAnalysis);
-                return Label(OpordScreenSpec.AnnexesSummary(roles, tasks, day.IncludeAnnex3Map, En), 11.5, TacticalConfigPanel.BrushMutedText);
+                bool roles = !hidden.Contains(OpordElements.RolesAnnex) && day.EnableRolesAnnex && day.CustomRolesAnnex.Any(r => !string.IsNullOrWhiteSpace(r.RoleName));
+                bool tasks = !hidden.Contains(OpordElements.TasksAnnex) && !string.IsNullOrWhiteSpace(day.Annex2TasksAnalysis);
+                bool map = !hidden.Contains(OpordElements.MapAnnex) && day.IncludeAnnex3Map;
+                return Label(OpordScreenSpec.AnnexesSummary(roles, tasks, map, En), 11.5, TacticalConfigPanel.BrushMutedText);
             }
-            if (OpordSamples.IsEmpty(day, section)) return Label(T("do uzupełnienia", "to fill in"), 11.5, TacticalConfigPanel.BrushMutedText);
+            if (OpordSamples.IsEmpty(day, section, hidden)) return Label(T("do uzupełnienia", "to fill in"), 11.5, TacticalConfigPanel.BrushMutedText);
             var done = Label("✓", 13, TacticalConfigPanel.BrushAccent, FontWeights.Bold);
             AutomationProperties.SetName(done, T("gotowe", "done"));
             return done;
@@ -716,7 +736,7 @@ namespace FieldTakHub.Builder.Services
             DockPanel.SetDock(_clearSamplesButton, Dock.Right);
             _clearSamplesButton.Click += (s, e) =>
             {
-                if (OpordSamples.Clear(Day, _section) == 0) return;
+                if (OpordSamples.Clear(Day, _section, OpordElements.Hidden(Model)) == 0) return;
                 Changed();
                 BuildContent(scrollToTop: false);
                 UpdateStatuses();
@@ -807,8 +827,12 @@ namespace FieldTakHub.Builder.Services
 
         // ------------------------------------------------------------------ wiersze sekcji
 
-        /// <summary>Wiersz: tytuł z podpowiedzią po lewej, pole po prawej (w wąskim oknie — tytuł nad polem).</summary>
-        private static Grid Row(string title, string hint, FrameworkElement field, SampleMark? mark = null)
+        /// <summary>
+        /// Wiersz: tytuł z podpowiedzią po lewej, pole po prawej (w wąskim oknie — tytuł nad polem). Z kluczem elementu
+        /// (OpordElements) tytuł ma ptaszek „w rozkazie”: odznaczony element zwija się do nagłówka i znika z wydruku,
+        /// Discorda, paczki i telefonu we wszystkich dniach rozkazu strony; treść zostaje w projekcie.
+        /// </summary>
+        private static Grid Row(string title, string hint, FrameworkElement field, SampleMark? mark = null, string? element = null)
         {
             var grid = new Grid { Margin = new Thickness(0, 0, 0, 14) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelColumn) });
@@ -817,19 +841,75 @@ namespace FieldTakHub.Builder.Services
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             var label = new StackPanel { Margin = new Thickness(0, 6, 16, 0) };
-            label.Children.Add(Wrapped(title, 13, Brushes.White, FontWeights.SemiBold));
+            var titleText = Wrapped(title, 13, Brushes.White, FontWeights.SemiBold);
+            TextBlock? hintText = null;
             if (!string.IsNullOrWhiteSpace(hint))
             {
-                var hintText = Wrapped(hint, 11.5, TacticalConfigPanel.BrushMutedText);
+                hintText = Wrapped(hint, 11.5, TacticalConfigPanel.BrushMutedText);
                 hintText.Margin = new Thickness(0, 2, 0, 0);
-                label.Children.Add(hintText);
             }
+            if (element == null) label.Children.Add(titleText);
+            else label.Children.Add(ElementCheck(element, title, titleText, field, hintText, mark));
+            if (hintText != null) label.Children.Add(hintText);
             if (mark != null) label.Children.Add(mark.Badge);
             grid.Children.Add(label);
             grid.Children.Add(field);
             Rows.Add((grid, label, field));
             PlaceRow(grid, label, field, _narrowRows);
             return grid;
+        }
+
+        /// <summary>
+        /// Ptaszek elementu rozkazu przy tytule wiersza (albo panelu pogody). Zaznaczony — element w rozkazie (domyślnie
+        /// wszystkie). Odznaczony — pola się zwijają, a pod tytułem jest „poza rozkazem”.
+        /// </summary>
+        private static FrameworkElement ElementCheck(string element, string title, TextBlock titleText, FrameworkElement? field,
+            TextBlock? hintText, SampleMark? mark, params FrameworkElement[] alsoHidden)
+        {
+            var panel = new StackPanel();
+            var check = new CheckBox
+            {
+                IsChecked = !OpordElements.IsHidden(Model, element),
+                Content = titleText,
+                Cursor = Cursors.Hand,
+                Foreground = Brushes.White,
+                VerticalContentAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            AutomationProperties.SetName(check, T("W rozkazie: ", "In the order: ") + title);
+            BuilderShell.SetLiveToolTip(check, T(
+                "Zaznaczony — element jest w rozkazie. Odznacz, jeśli ten scenariusz go nie potrzebuje: zniknie z wydruku, Discorda, " +
+                "paczki i telefonu we wszystkich dniach rozkazu tej strony. Wpisana treść zostaje w projekcie.",
+                "Ticked — the element is in the order. Untick it if this scenario does not need it: it disappears from the printout, " +
+                "Discord, the package and the phone on every day of this faction's order. The text you typed stays in the project."));
+            panel.Children.Add(check);
+            var off = Wrapped(T("poza rozkazem — wydruk, Discord i telefon go pomijają", "not in the order — the printout, Discord and the phone skip it"),
+                11.5, TacticalConfigPanel.BrushMutedText);
+            off.Margin = new Thickness(20, 2, 0, 0);
+            panel.Children.Add(off);
+
+            void Paint(bool on)
+            {
+                titleText.Foreground = on ? Brushes.White : TacticalConfigPanel.BrushMutedText;
+                off.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+                if (field != null) field.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                if (hintText != null) hintText.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                foreach (var extra in alsoHidden) extra.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                if (mark != null)
+                {
+                    mark.Off = !on;
+                    mark.Update();
+                }
+            }
+            void Toggle(bool on)
+            {
+                if (OpordElements.SetHidden(Model, element, !on)) Changed();
+                Paint(on);
+            }
+            check.Checked += (s, e) => Toggle(true);
+            check.Unchecked += (s, e) => Toggle(false);
+            Paint(check.IsChecked == true);
+            return panel;
         }
 
         private static void ApplyRowLayout(double width, bool force = false)
@@ -852,13 +932,13 @@ namespace FieldTakHub.Builder.Services
         }
 
         /// <summary>Wiersz z jednym polem tekstowym; tekst przykładowy dostaje znaczek i bursztynową obwódkę.</summary>
-        private static Grid TextRow(string title, string hint, string? value, int lines, Action<string> set)
+        private static Grid TextRow(string title, string hint, string? value, int lines, Action<string> set, string? element = null)
         {
             var mark = new SampleMark();
             var box = lines <= 1 ? Line(value, v => { set(v); Changed(); }) : Area(value, lines, v => { set(v); Changed(); });
             mark.Watch(box);
             mark.Update();
-            return Row(title, hint, box, mark);
+            return Row(title, hint, box, mark, element);
         }
 
         private static TextBox Area(string? value, int minLines, Action<string> changed)
@@ -905,6 +985,9 @@ namespace FieldTakHub.Builder.Services
 
             public Border Badge { get; }
 
+            /// <summary>Element poza rozkazem (ptaszek odznaczony) — wzór treści nie trafi na wydruk, więc bez znaczka.</summary>
+            public bool Off { get; set; }
+
             public void Watch(TextBox box)
             {
                 _boxes.Add(box);
@@ -923,7 +1006,7 @@ namespace FieldTakHub.Builder.Services
                     box.BorderBrush = sample ? WarnBorder : TacticalConfigPanel.BrushInputBorder;
                     any |= sample;
                 }
-                Badge.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                Badge.Visibility = any && !Off ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 

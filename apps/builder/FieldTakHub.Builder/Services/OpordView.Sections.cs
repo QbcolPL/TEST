@@ -8,8 +8,10 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using FieldTakHub.Builder.Services.Shell;
 
@@ -52,26 +54,29 @@ namespace FieldTakHub.Builder.Services
             classification.Children.Add(modes);
             classification.Children.Add(classBox);
             body.Children.Add(Row(T("Klauzula", "Classification"),
-                T("pasek u góry i u dołu każdej strony wydruku", "the banner at the top and bottom of every printed page"), classification));
+                T("pasek u góry i u dołu każdej strony wydruku", "the banner at the top and bottom of every printed page"), classification,
+                element: OpordElements.Classification));
 
             body.Children.Add(Row(T("Numer rozkazu", "Order number"), "",
-                Line(day.OperationNumber, v => { day.OperationNumber = v; Changed(); })));
+                Line(day.OperationNumber, v => { day.OperationNumber = v; Changed(); }), element: OpordElements.OrderNumber));
             body.Children.Add(Row(T("Data dnia", "Day date"),
-                T("dzień operacji, np. 29.11.2026 — od niego zależy prognoza pogody", "the day of the operation, e.g. 29.11.2026 — the forecast depends on it"),
-                DateBox(day, null)));
+                T("DD-MM-RRRR — kliknij pole, żeby wybrać z kalendarza; od daty zależy prognoza pogody",
+                  "DD-MM-YYYY — click the field to pick from a calendar; the forecast depends on the date"),
+                DateBox(day, 150)));
 
             var dtgBox = Line(day.DtgIssued, v => { day.DtgIssued = v; Changed(); });
             var now = Button("LinkButton", T("ustaw teraz", "set to now"), T("Bieżąca data i godzina w zapisie DTG", "The current date and time in DTG form"));
             now.Margin = new Thickness(10, 0, 0, 0);
             now.Click += (s, e) => dtgBox.Text = OpordBuilderManager.DtgNow();
-            body.Children.Add(Row(T("Wydano (DTG)", "Issued (DTG)"), T("data i godzina wydania rozkazu", "date and time the order was issued"), WithSide(dtgBox, now)));
+            body.Children.Add(Row(T("Wydano (DTG)", "Issued (DTG)"), T("data i godzina wydania rozkazu", "date and time the order was issued"), WithSide(dtgBox, now),
+                element: OpordElements.Dtg));
 
             body.Children.Add(Row(T("Sztab wydający", "Issuing HQ"), "",
-                Line(day.IssuingHq, v => { day.IssuingHq = v; Changed(); })));
+                Line(day.IssuingHq, v => { day.IssuingHq = v; Changed(); }), element: OpordElements.IssuingHq));
             body.Children.Add(TextRow(T("Mapy", "Maps"), T("arkusze, skala i pliki map w paczce", "sheets, scale and map files in the package"),
-                day.MapReferences, 1, v => day.MapReferences = v));
+                day.MapReferences, 1, v => day.MapReferences = v, OpordElements.Maps));
             body.Children.Add(TextRow(T("Harmonogram dnia", "Day schedule"), T("godziny odpraw, wyjść i zadań", "times of briefings, departures and tasks"),
-                day.DaySpecificTasks, 3, v => day.DaySpecificTasks = v));
+                day.DaySpecificTasks, 3, v => day.DaySpecificTasks = v, OpordElements.Schedule));
         }
 
         private static string StandardClassification(bool secret)
@@ -92,28 +97,210 @@ namespace FieldTakHub.Builder.Services
             return dock;
         }
 
-        /// <summary>Data dnia (29.11.2026). Zła data — bursztynowa obwódka, rozkaz zostaje przy poprzedniej dacie.</summary>
+        /// <summary>
+        /// Data dnia w zapisie DD-MM-RRRR (21-12-2026). Klik w pole otwiera mały kalendarz (od poniedziałku, z przyciskiem
+        /// „Dziś”); datę można też wpisać ręcznie — pole przyjmuje 21-12-2026, 1-2-2027, 21122026, 21.12.2026 i 2026-12-21.
+        /// Zła data — bursztynowa obwódka, rozkaz zostaje przy poprzedniej dacie. Puste pole po wyjściu z niego dostaje
+        /// dzisiejszą datę systemową. Alt+↓ albo F4 otwiera i zamyka kalendarz, Esc go zamyka.
+        /// </summary>
         private static TextBox DateBox(OpordDayPlanModel day, double? width)
         {
-            var box = PlainLine(OpordScreenSpec.DateInputText(day.DateIso));
-            if (width.HasValue) box.Width = width.Value;
-            AutomationProperties.SetName(box, T("Data dnia", "Day date"));
-            BuilderShell.SetLiveToolTip(box, T("Data dnia, np. 29.11.2026", "The day's date, e.g. 29.11.2026"));
+            var box = PlainLine(OpordScreenSpec.DateFieldText(day.DateIso));
+            if (width.HasValue)
+            {
+                box.Width = width.Value;
+                box.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            AutomationProperties.SetName(box, T("Data dnia (DD-MM-RRRR)", "Day date (DD-MM-YYYY)"));
+            BuilderShell.SetLiveToolTip(box, T(
+                "Data dnia w zapisie DD-MM-RRRR, np. 21-12-2026. Kliknij pole, żeby wybrać datę z kalendarza, albo wpisz ją ręcznie.",
+                "The day's date as DD-MM-YYYY, e.g. 21-12-2026. Click the field to pick the date from a calendar, or type it."));
+
+            // System.Globalization też ma typ Calendar — pełna nazwa kontrolki WPF.
+            var calendar = new System.Windows.Controls.Calendar
+            {
+                FirstDayOfWeek = DayOfWeek.Monday,
+                IsTodayHighlighted = true,
+                DisplayDateStart = new DateTime(2000, 1, 1),
+                DisplayDateEnd = new DateTime(2100, 12, 31),
+                Language = XmlLanguage.GetLanguage(En ? "en-GB" : "pl-PL"),
+                LayoutTransform = new ScaleTransform(1.15, 1.15)
+            };
+            AutomationProperties.SetName(calendar, T("Kalendarz daty dnia", "Day date calendar"));
+            var todayButton = Button("LinkButton", T("Dziś", "Today") + " · " + OpordScreenSpec.DateFieldText(DateTime.Today),
+                T("Dzisiejsza data systemowa", "Today's system date"));
+            todayButton.HorizontalAlignment = HorizontalAlignment.Left;
+            todayButton.Margin = new Thickness(4, 6, 4, 2);
+            var content = new StackPanel();
+            content.Children.Add(calendar);
+            content.Children.Add(todayButton);
+            var popup = new Popup
+            {
+                PlacementTarget = box,
+                Placement = PlacementMode.Bottom,
+                VerticalOffset = 4,
+                StaysOpen = false,
+                AllowsTransparency = true,
+                PopupAnimation = PopupAnimation.Fade,
+                Child = new Border
+                {
+                    Background = TacticalConfigPanel.BrushItemBg,
+                    BorderBrush = TacticalConfigPanel.BrushTileBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(6),
+                    Child = content
+                }
+            };
+
+            bool syncing = false;
+            long closedAt = 0;
+            popup.Closed += (s, e) => closedAt = Environment.TickCount64;
+
+            void Apply(DateTime date)
+            {
+                box.Text = OpordScreenSpec.DateFieldText(date);
+                box.CaretIndex = box.Text.Length;
+            }
+            void Show(DateTime? selected)
+            {
+                syncing = true;
+                try
+                {
+                    calendar.DisplayMode = CalendarMode.Month;
+                    calendar.SelectedDate = selected;
+                    calendar.DisplayDate = selected ?? DateTime.Today;
+                }
+                finally { syncing = false; }
+            }
+            DateTime? Typed() =>
+                OpordScreenSpec.TryParseDate(box.Text, out string iso) && OpordScreenSpec.TryIsoDate(iso, out DateTime date) ? date : (DateTime?)null;
+            void Open()
+            {
+                if (popup.IsOpen) return;
+                Show(Typed());
+                popup.IsOpen = true;
+            }
+            void Close(bool focusBox)
+            {
+                popup.IsOpen = false;
+                if (focusBox)
+                {
+                    box.Focus();
+                    box.CaretIndex = (box.Text ?? "").Length;
+                }
+            }
+
+            // Kalendarz: wybrany dzień od razu w polu; klik w dzień, Enter albo „Dziś” zamyka okienko.
+            calendar.SelectedDatesChanged += (s, e) =>
+            {
+                if (syncing || calendar.SelectedDate is not DateTime picked) return;
+                Apply(picked);
+            };
+            calendar.PreviewMouseUp += (s, e) =>
+            {
+                // Kalendarz w okienku trzyma mysz po kliknięciu — bez tego następny klik poza nim przepadał.
+                if (Mouse.Captured is CalendarItem || Mouse.Captured is CalendarDayButton) Mouse.Capture(null);
+                if (!IsInside<CalendarDayButton>(e.OriginalSource as DependencyObject)) return;
+                box.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (calendar.SelectedDate is DateTime picked) Apply(picked);
+                    Close(focusBox: true);
+                }), DispatcherPriority.Input);
+            };
+            calendar.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    Close(focusBox: true);
+                }
+                else if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    if (calendar.SelectedDate is DateTime picked) Apply(picked);
+                    Close(focusBox: true);
+                }
+            };
+            todayButton.Click += (s, e) =>
+            {
+                Apply(DateTime.Today);
+                Close(focusBox: true);
+            };
+
+            // Pole: klik otwiera kalendarz (klik zaraz po jego zamknięciu — nie, wtedy pole służy do wpisywania).
+            box.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                if (!popup.IsOpen && Environment.TickCount64 - closedAt > 300) Open();
+            };
+            box.PreviewKeyDown += (s, e) =>
+            {
+                Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+                if (key == Key.F4 || (key == Key.Down && (Keyboard.Modifiers & ModifierKeys.Alt) != 0))
+                {
+                    e.Handled = true;
+                    if (popup.IsOpen) Close(focusBox: false);
+                    else Open();
+                }
+                else if (popup.IsOpen && (key == Key.Escape || key == Key.Enter))
+                {
+                    e.Handled = true;
+                    Close(focusBox: false);
+                }
+            };
             box.TextChanged += (s, e) =>
             {
-                if (!OpordScreenSpec.TryParseDate(box.Text, out string iso))
+                string text = box.Text ?? "";
+                if (text.Trim().Length == 0)
+                {
+                    // Puste pole — dzisiejsza data po wyjściu z pola; do tego czasu rozkaz zostaje przy swojej dacie.
+                    box.BorderBrush = TacticalConfigPanel.BrushInputBorder;
+                    return;
+                }
+                if (!OpordScreenSpec.TryParseDate(text, out string iso))
                 {
                     box.BorderBrush = WarnBorder;
                     return;
                 }
                 box.BorderBrush = TacticalConfigPanel.BrushInputBorder;
+                if (popup.IsOpen && !syncing && OpordScreenSpec.TryIsoDate(iso, out DateTime typed)) Show(typed);
                 if (string.Equals(iso, day.DateIso, StringComparison.Ordinal)) return;
                 day.DateIso = iso;
                 Changed();
                 RefreshDayLabels();
                 UpdateMetocCaption(day);
             };
+            box.LostKeyboardFocus += (s, e) =>
+            {
+                // Fokus przeszedł do kalendarza w okienku — pole zostaje, jak jest.
+                if (popup.Child is Visual root && e.NewFocus is Visual target && root.IsAncestorOf(target)) return;
+                if (popup.IsOpen) popup.IsOpen = false;
+                string text = (box.Text ?? "").Trim();
+                if (text.Length == 0)
+                {
+                    Apply(DateTime.Today);
+                    return;
+                }
+                if (OpordScreenSpec.TryParseDate(text, out string iso))
+                {
+                    string canonical = OpordScreenSpec.DateFieldText(iso);
+                    if (!string.Equals(box.Text, canonical, StringComparison.Ordinal)) box.Text = canonical;
+                }
+            };
             return box;
+        }
+
+        /// <summary>Element leży w przodku typu T (np. kliknięty napis w przycisku dnia kalendarza).</summary>
+        private static bool IsInside<TAncestor>(DependencyObject? node) where TAncestor : DependencyObject
+        {
+            while (node != null)
+            {
+                if (node is TAncestor) return true;
+                node = node is Visual || node is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(node)
+                    : LogicalTreeHelper.GetParent(node);
+            }
+            return false;
         }
 
         private static TextBox PlainLine(string value)
@@ -143,19 +330,19 @@ namespace FieldTakHub.Builder.Services
             points.Click += (s, e) => InsertMapPoints(aoiBox);
             aoiField.Children.Add(points);
             body.Children.Add(Row(T("A. Obszar zainteresowania", "A. Area of interest"),
-                T("mapa, punkty POI, pliki KML / GPX", "map, POIs, KML / GPX files"), aoiField, aoiMark));
+                T("mapa, punkty POI, pliki KML / GPX", "map, POIs, KML / GPX files"), aoiField, aoiMark, OpordElements.AreaOfInterest));
 
             var terrainMark = new SampleMark();
             var terrainBox = Area(day.TerrainAndWeather, 4, v => { day.TerrainAndWeather = v; Changed(); });
             terrainMark.Watch(terrainBox);
             terrainMark.Update();
             body.Children.Add(Row(T("B. Teren i pogoda", "B. Terrain and weather"),
-                T("wielkość AO, rodzaj terenu, METOC", "AO size, terrain, METOC"), terrainBox, terrainMark));
+                T("wielkość AO, rodzaj terenu, METOC", "AO size, terrain, METOC"), terrainBox, terrainMark, OpordElements.Terrain));
 
             body.Children.Add(TextRow(T("C. Siły przeciwnika", "C. Enemy forces"), T("skład i siła, rozmieszczenie, zamiary", "composition and strength, positions, intentions"),
-                day.EnemyForces, 3, v => day.EnemyForces = v));
+                day.EnemyForces, 3, v => day.EnemyForces = v, OpordElements.Enemy));
             body.Children.Add(TextRow(T("D. Siły własne", "D. Friendly forces"), T("zamiar wyższego dowództwa, sąsiedzi", "higher HQ intent, adjacent units"),
-                day.FriendlyForces, 2, v => day.FriendlyForces = v));
+                day.FriendlyForces, 2, v => day.FriendlyForces = v, OpordElements.Friendly));
 
             FillMetoc(metocHost, day);
         }
@@ -193,8 +380,9 @@ namespace FieldTakHub.Builder.Services
 
             var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = Label("⛅ " + T("Pogoda i światło", "Weather and light"), 13.5, Brushes.White, FontWeights.SemiBold);
-            title.Margin = new Thickness(0, 2, 12, 2);
-            left.Children.Add(title);
+            // Ptaszek „Pogoda i światło” — po rysunku kafelków (zwija prognozę; data i rejon zostają, bo są w nagłówku dnia).
+            var titleHost = new Border { Margin = new Thickness(0, 2, 12, 2), VerticalAlignment = VerticalAlignment.Center };
+            left.Children.Add(titleHost);
 
             bool town = !string.IsNullOrWhiteSpace(day.LocationName);
             bool hasAo = TacticalMapGeneratorView.TryGetAoForOrder(out _, out _, out string aoMgrs);
@@ -291,6 +479,9 @@ namespace FieldTakHub.Builder.Services
             _metocCaption.Margin = new Thickness(0, 4, 0, 0);
             stack.Children.Add(_metocCaption);
             UpdateMetocCaption(day);
+
+            titleHost.Child = ElementCheck(OpordElements.Weather, T("Pogoda i światło", "Weather and light"), title, null, null, null,
+                fetch, tiles, _metocCaption);
 
             panel.Child = stack;
             host.Child = panel;
@@ -457,7 +648,7 @@ namespace FieldTakHub.Builder.Services
         private static void BuildMissionSection(StackPanel body, OpordDayPlanModel day)
         {
             body.Children.Add(TextRow(T("A. Opis fabularny", "A. Story"), T("tło gry, nieobowiązkowe", "game background, optional"),
-                day.MissionLoreDesc, 2, v => day.MissionLoreDesc = v));
+                day.MissionLoreDesc, 2, v => day.MissionLoreDesc = v, OpordElements.Story));
 
             var mark = new SampleMark();
             var parts = new Grid();
@@ -514,10 +705,11 @@ namespace FieldTakHub.Builder.Services
             card.Child = inner;
             field.Children.Add(card);
             body.Children.Add(Row(T("B. Zadanie główne", "B. Main task"),
-                T("kto, co, kiedy, gdzie i po co — z tych pól powstaje zdanie zadania", "who, what, when, where and why — these fields make the task sentence"), field, mark));
+                T("kto, co, kiedy, gdzie i po co — z tych pól powstaje zdanie zadania", "who, what, when, where and why — these fields make the task sentence"), field, mark,
+                OpordElements.MainTask));
 
             body.Children.Add(TextRow(T("C. Zadania dodatkowe", "C. Additional tasks"), T("szczegóły w Załączniku 2", "details in Annex 2"),
-                day.AdditionalTasksSummary, 2, v => day.AdditionalTasksSummary = v));
+                day.AdditionalTasksSummary, 2, v => day.AdditionalTasksSummary = v, OpordElements.ExtraTasks));
         }
 
         private static string SentenceOrHint(OpordDayPlanModel day)
@@ -531,19 +723,19 @@ namespace FieldTakHub.Builder.Services
         private static void BuildExecutionSection(StackPanel body, OpordDayPlanModel day)
         {
             body.Children.Add(TextRow(T("A. Zamiar dowódcy", "A. Commander's intent"), T("co ma się udać i dlaczego", "what must succeed and why"),
-                day.CommandersIntent, 2, v => day.CommandersIntent = v));
+                day.CommandersIntent, 2, v => day.CommandersIntent = v, OpordElements.Intent));
             body.Children.Add(TextRow(T("B. Koncepcja działania", "B. Concept of operations"), T("priorytety i styl działania", "priorities and style of action"),
-                day.ConceptOfOperations, 2, v => day.ConceptOfOperations = v));
+                day.ConceptOfOperations, 2, v => day.ConceptOfOperations = v, OpordElements.Concept));
             body.Children.Add(TextRow(T("C. Zadania pododdziałów", "C. Tasks to sub-units"), T("kto co robi — sekcje, pary, wsparcie", "who does what — sections, pairs, support"),
-                day.TasksToSubordinateUnits, 3, v => day.TasksToSubordinateUnits = v));
+                day.TasksToSubordinateUnits, 3, v => day.TasksToSubordinateUnits = v, OpordElements.SubunitTasks));
             body.Children.Add(TextRow(T("D. Koordynacja i ROE", "D. Coordination and ROE"), T("zasady wspólne i zasady otwierania ognia", "common rules and rules of engagement"),
-                day.CoordinatingAndRoe, 3, v => day.CoordinatingAndRoe = v));
+                day.CoordinatingAndRoe, 3, v => day.CoordinatingAndRoe = v, OpordElements.Coordination));
             body.Children.Add(TextRow(T("E. Łańcuch dowodzenia", "E. Chain of command"), T("kto przejmuje dowodzenie po kolei", "who takes command, in order"),
-                day.SuccessionOfCommand, 1, v => day.SuccessionOfCommand = v));
+                day.SuccessionOfCommand, 1, v => day.SuccessionOfCommand = v, OpordElements.ChainOfCommand));
 
             var mark = new SampleMark(() => day.EnableSquadRosterTable && OpordSamples.IsDefaultRoster(day.SquadRoster));
             body.Children.Add(Row(T("F. Skład oddziału", "F. Squad roster"), T("osoby albo zespoły, role i sprzęt", "people or teams, roles and gear"),
-                RosterEditor(day, mark), mark));
+                RosterEditor(day, mark), mark, OpordElements.Roster));
             mark.Update();
         }
 
@@ -551,7 +743,7 @@ namespace FieldTakHub.Builder.Services
         {
             var stack = new StackPanel();
             var tableHost = new Border();
-            stack.Children.Add(Switch(day.EnableSquadRosterTable, T("Tabela składu w rozkazie", "Roster table in the order"), on =>
+            stack.Children.Add(Switch(day.EnableSquadRosterTable, T("Tabela składu w tym dniu", "Roster table on this day"), on =>
             {
                 day.EnableSquadRosterTable = on;
                 Changed();
@@ -564,7 +756,7 @@ namespace FieldTakHub.Builder.Services
                 mark.Update();
                 if (!day.EnableSquadRosterTable)
                 {
-                    tableHost.Child = Note(T("Wyłączona — wydruk i telefon nie pokażą składu.", "Off — the printout and the phone do not show the roster."));
+                    tableHost.Child = Note(T("Wyłączona w tym dniu — wydruk i telefon nie pokażą składu.", "Off on this day — the printout and the phone do not show the roster."));
                     return;
                 }
                 var columns = new[] { 1.0, 1.15, 1.15, 1.5 };
@@ -642,21 +834,21 @@ namespace FieldTakHub.Builder.Services
         {
             body.Children.Add(Row(T("A. Kanały łączności", "A. Radio channels"),
                 T("telefon pokazuje trzy pierwsze kanały jako główny, zapasowy i HQ", "the phone shows the first three channels as primary, backup and HQ"),
-                ChannelsEditor(day)));
+                ChannelsEditor(day), element: OpordElements.Channels));
             body.Children.Add(TextRow(T("B. Kryptonimy obiektów", "B. Code names"), T("nazwy celów i punktów na mapie", "names of objectives and points on the map"),
-                day.TargetCodeNames, 2, v => day.TargetCodeNames = v));
+                day.TargetCodeNames, 2, v => day.TargetCodeNames = v, OpordElements.CodeNames));
 
             var codewordsMark = new SampleMark(() => OpordSamples.IsDefaultCodewords(day.CodewordsTable));
             body.Children.Add(Row(T("C. Słowa kodowe", "C. Codewords"), T("telefon pokazuje je w zakładce rozkazu", "the phone shows them in the order tab"),
-                CodewordsEditor(day, codewordsMark), codewordsMark));
+                CodewordsEditor(day, codewordsMark), codewordsMark, OpordElements.Codewords));
             codewordsMark.Update();
 
             body.Children.Add(Row(T("D. Klucz SARNEG", "D. SARNEG key"), T("10 różnych liter, osobny na każdy dzień", "10 different letters, a new one for each day"),
-                SarnegEditor(day)));
+                SarnegEditor(day), element: OpordElements.Sarneg));
             body.Children.Add(TextRow(T("E. Hasła rozpoznawcze", "E. Challenge and password"), T("werbalne i niewerbalne", "verbal and non-verbal"),
-                day.ChallengeAndPassword, 2, v => day.ChallengeAndPassword = v));
+                day.ChallengeAndPassword, 2, v => day.ChallengeAndPassword = v, OpordElements.Challenge));
             body.Children.Add(TextRow(T("F. Leczenie i respawn", "F. Medical and respawn"), T("zasady gry i prawdziwy wypadek", "game rules and a real accident"),
-                day.MedevacRules, 2, v => day.MedevacRules = v));
+                day.MedevacRules, 2, v => day.MedevacRules = v, OpordElements.Medical));
         }
 
         /// <summary>
@@ -920,34 +1112,35 @@ namespace FieldTakHub.Builder.Services
         private static void BuildLogisticsSection(StackPanel body, OpordDayPlanModel day)
         {
             body.Children.Add(TextRow(T("A. Zaopatrzenie i styl wyposażenia", "A. Supply and loadout"), T("woda, jedzenie, baterie — na ile godzin", "water, food, batteries — for how many hours"),
-                day.RespawnAndSupply, 2, v => day.RespawnAndSupply = v));
+                day.RespawnAndSupply, 2, v => day.RespawnAndSupply = v, OpordElements.Supply));
             body.Children.Add(TextRow(T("B. Szpejlista", "B. Gear checklist"), T("co każdy ma mieć przy sobie", "what everyone must carry"),
-                day.SquadGearChecklist, 3, v => day.SquadGearChecklist = v));
+                day.SquadGearChecklist, 3, v => day.SquadGearChecklist = v, OpordElements.Gear));
             body.Children.Add(TextRow(T("C. Wyposażenie specjalne", "C. Special equipment"), T("rekwizyty, znaczniki, sprzęt do zadań", "props, markers, task equipment"),
-                day.SpecialEquipment, 2, v => day.SpecialEquipment = v));
+                day.SpecialEquipment, 2, v => day.SpecialEquipment = v, OpordElements.SpecialEquipment));
             body.Children.Add(TextRow(T("D. Dojazd i parking", "D. Travel and parking"), T("parking, odległość, transport", "parking, distance, transport"),
-                day.TravelAndParking, 3, v => day.TravelAndParking = v));
+                day.TravelAndParking, 3, v => day.TravelAndParking = v, OpordElements.Travel));
             body.Children.Add(Row(T("E. Regulamin gry", "E. Game rules"), T("pełny adres strony z zasadami", "the full address of the rules page"),
-                Line(day.GameRulesLink, v => { day.GameRulesLink = v; Changed(); })));
+                Line(day.GameRulesLink, v => { day.GameRulesLink = v; Changed(); }), element: OpordElements.Rules));
         }
 
         // ------------------------------------------------------------------ Załączniki
 
         private static void BuildAnnexesSection(StackPanel body, OpordDayPlanModel day)
         {
-            body.Children.Add(Row(T("Załącznik 1. Role drużynowe", "Annex 1. Squad roles"), T("opis ról z tabeli składu", "the roles used in the roster"), RolesEditor(day)));
+            body.Children.Add(Row(T("Załącznik 1. Role drużynowe", "Annex 1. Squad roles"), T("opis ról z tabeli składu", "the roles used in the roster"), RolesEditor(day),
+                element: OpordElements.RolesAnnex));
             body.Children.Add(TextRow(T("Załącznik 2. Opracowanie zadań", "Annex 2. Tasks breakdown"), T("szczegóły zadań dodatkowych; puste pole — bez załącznika", "details of the additional tasks; empty — no annex"),
-                day.Annex2TasksAnalysis, 3, v => day.Annex2TasksAnalysis = v));
+                day.Annex2TasksAnalysis, 3, v => day.Annex2TasksAnalysis = v, OpordElements.TasksAnnex));
             var mapMark = new SampleMark();
             body.Children.Add(Row(T("Załącznik 3. Mapa", "Annex 3. Map"), T("arkusz z generatora map albo obraz z dysku", "a sheet from the map generator or an image file"),
-                MapAnnexEditor(day, mapMark), mapMark));
+                MapAnnexEditor(day, mapMark), mapMark, OpordElements.MapAnnex));
         }
 
         private static FrameworkElement RolesEditor(OpordDayPlanModel day)
         {
             var stack = new StackPanel();
             var tableHost = new Border();
-            stack.Children.Add(Switch(day.EnableRolesAnnex, T("Dołącz do rozkazu", "Attach to the order"), on =>
+            stack.Children.Add(Switch(day.EnableRolesAnnex, T("Dołącz w tym dniu", "Attach on this day"), on =>
             {
                 day.EnableRolesAnnex = on;
                 Changed();
@@ -959,7 +1152,7 @@ namespace FieldTakHub.Builder.Services
             {
                 if (!day.EnableRolesAnnex)
                 {
-                    tableHost.Child = Note(T("Wyłączony — role służą tylko jako lista w tabeli składu.", "Off — the roles are only the list in the roster table."));
+                    tableHost.Child = Note(T("Wyłączony w tym dniu — role służą tylko jako lista w tabeli składu.", "Off on this day — the roles are only the list in the roster table."));
                     return;
                 }
                 var columns = new[] { 1.1, 2.6, 0.9 };
@@ -1021,7 +1214,7 @@ namespace FieldTakHub.Builder.Services
         {
             var stack = new StackPanel();
             var details = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            stack.Children.Add(Switch(day.IncludeAnnex3Map, T("Dołącz mapę do rozkazu", "Attach the map to the order"), on =>
+            stack.Children.Add(Switch(day.IncludeAnnex3Map, T("Dołącz mapę w tym dniu", "Attach the map on this day"), on =>
             {
                 day.IncludeAnnex3Map = on;
                 Changed();
@@ -1035,7 +1228,7 @@ namespace FieldTakHub.Builder.Services
                 mark.Clear();
                 if (!day.IncludeAnnex3Map)
                 {
-                    details.Children.Add(Note(T("Wyłączony — wydruk i telefon bez mapy.", "Off — the printout and the phone have no map.")));
+                    details.Children.Add(Note(T("Wyłączony w tym dniu — wydruk i telefon bez mapy.", "Off on this day — the printout and the phone have no map.")));
                     mark.Update();
                     return;
                 }
